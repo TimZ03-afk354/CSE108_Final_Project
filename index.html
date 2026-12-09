@@ -1,0 +1,41 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Live Quiz Show</title>
+</head>
+<body>
+
+    <h1>Live Quiz Show</h1>
+
+    <section id="home">
+        <h2>Home</h2>
+        <button onclick="createGame()">Create Game</button>
+        <input type="text" id="roomCode"
+               placeholder="Enter Room Code">
+        <button onclick="joinGame()">Join Game</button>
+    </section>
+
+    <section id="lobby" hidden>
+        <h2>Game Lobby</h2>
+        <p>Room Code: <span id="gameCode"></span></p>
+        <h3>Players</h3>
+        <ul id="playerList"></ul>
+        <button onclick="startGame()">Start Game</button>
+    </section>
+
+    <section id="game" hidden>
+        <h2>Game Board</h2>
+        <table id="gameBoard"></table>
+        <h3>Question</h3>
+        <p id="question"></p>
+        <button>Buzz In</button>
+        <h3>Scoreboard</h3>
+        <ul id="scoreboard"></ul>
+    </section>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
