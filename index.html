@@ -1,41 +1,148 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f5f0">
     <title>Live Quiz Show</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232b3066'/%3E%3Cpath d='M35 9 17 36h14l-2 19 19-28H34z' fill='%23e3f78c'/%3E%3C/svg%3E">
+    <script src="script.js" defer></script>
 </head>
 <body>
-
-    <h1>Live Quiz Show</h1>
-
-    <section id="home">
-        <h2>Home</h2>
-        <button onclick="createGame()">Create Game</button>
-        <input type="text" id="roomCode"
-               placeholder="Enter Room Code">
-        <button onclick="joinGame()">Join Game</button>
-    </section>
-
-    <section id="lobby" hidden>
-        <h2>Game Lobby</h2>
-        <p>Room Code: <span id="gameCode"></span></p>
-        <h3>Players</h3>
-        <ul id="playerList"></ul>
-        <button onclick="startGame()">Start Game</button>
-    </section>
-
-    <section id="game" hidden>
-        <h2>Game Board</h2>
-        <table id="gameBoard"></table>
-        <h3>Question</h3>
-        <p id="question"></p>
-        <button>Buzz In</button>
-        <h3>Scoreboard</h3>
-        <ul id="scoreboard"></ul>
-    </section>
-
-    <script src="script.js"></script>
-
+    <header class="site-header">
+        <div class="header-inner">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="currentColor"><path d="M18 3 7 19h8l-1 10 12-17h-9z"/></svg></span>
+                <h1>Live Quiz <span>Show</span><small>THE GAME IS ON.</small></h1>
+            </div>
+            <div class="header-actions">
+                <p id="connection">Local demo — no backend connection.</p>
+                <button id="leave" class="secondary" hidden>Return Home</button>
+            </div>
+        </div>
+        <p id="message" role="status" aria-live="polite"></p>
+    </header>
+    <main>
+        <section id="home">
+            <div class="hero">
+                <div class="hero-copy">
+                    <p class="eyebrow"><span class="signal"></span> THE LIVE TRIVIA EXPERIENCE</p>
+                    <h2>Pick a clue.<br>Hit the buzzer.<br><em>Own the board.</em></h2>
+                    <p class="intro">A Jeopardy-style quiz for friends, classmates and anyone with a competitive streak.</p>
+                </div>
+                <div class="hero-art" aria-hidden="true">
+                    <div class="art-grid"><span>200</span><span>400</span><span>600</span><span>800</span><span>?</span><span>1000</span></div>
+                    <div class="art-tag"><svg viewBox="0 0 32 32" fill="currentColor"><path d="M18 3 7 19h8l-1 10 12-17h-9z"/></svg> BUZZ IN!</div>
+                </div>
+            </div>
+            <div class="home-options">
+                <article class="panel option-card">
+                    <span class="step-label">01 / HOST A GAME</span>
+                    <h3>Create a game</h3>
+                    <p>Run the show, choose clues and judge answers.</p>
+                    <form id="createForm">
+                        <label>Host name <input name="name" required maxlength="30" value="Host"></label>
+                        <button>Create Game <span aria-hidden="true">↗</span></button>
+                    </form>
+                </article>
+                <article class="panel option-card">
+                    <span class="step-label">02 / PLAY A GAME</span>
+                    <h3>Join a game</h3>
+                    <p>Enter a room code and compete for the top spot.</p>
+                    <form id="joinForm">
+                        <label>Player name <input name="name" required maxlength="30" placeholder="Your name"></label>
+                        <label>Room code <input name="code" required maxlength="6" autocomplete="off" placeholder="6-digit code" inputmode="numeric"></label>
+                        <button>Join Game <span aria-hidden="true">→</span></button>
+                    </form>
+                </article>
+            </div>
+            <p class="demo-note"><strong>Local play:</strong> create a room in one tab and join with its code in other tabs of the same browser.</p>
+        </section>
+        <section id="lobby" hidden>
+            <div class="page-heading"><p class="eyebrow">01 / GET READY</p><h2>Game Lobby</h2><p id="lobbyRole"></p></div>
+            <div class="lobby-layout">
+                <article class="room-card">
+                    <p class="eyebrow">YOUR ROOM CODE</p>
+                    <strong id="gameCode"></strong>
+                    <p>Share this code with your players.</p>
+                    <button id="startGame">Start Game</button>
+                    <p id="lobbyHint"></p>
+                </article>
+                <article class="panel roster-card">
+                    <h3>Players</h3>
+                    <ul id="playerList"></ul>
+                </article>
+            </div>
+        </section>
+        <section id="game" hidden>
+            <div class="page-heading game-heading"><div><p class="eyebrow">02 / THE MAIN EVENT</p><h2>Game Board</h2><p id="gameRole"></p></div><button id="startFinal" class="secondary" hidden>Start Final Round</button></div>
+            <p id="gameStatus" aria-live="polite"></p>
+            <div class="game-layout">
+                <div class="play-area">
+                    <section id="questionPanel" class="question-card" hidden>
+                        <h3 id="questionTitle">Question</h3>
+                        <p id="question"></p>
+                        <p id="buzzStatus"></p>
+                        <button id="buzzButton">Buzz In</button>
+                        <form id="answerForm" hidden>
+                            <label>Your answer <input name="answer" required maxlength="300" autocomplete="off"></label>
+                            <button>Submit Answer</button>
+                        </form>
+                        <div id="hostControls" hidden>
+                            <p id="hostAnswer"></p>
+                            <p id="submittedAnswer"></p>
+                            <div class="button-row"><button id="correctButton">Correct</button><button id="wrongButton">Incorrect</button><button id="skipButton" class="secondary">End Question</button></div>
+                        </div>
+                        <p id="revealAnswer" hidden></p>
+                        <button id="nextClue" hidden>Back to Board</button>
+                    </section>
+                    <div class="board-shell">
+                        <div class="board-top"><span>THE CLUE GRID</span><span>CHOOSE A POINT VALUE</span></div>
+                        <div class="board-scroll" tabindex="0" role="region" aria-label="Game board">
+                            <table id="gameBoard">
+                                <caption class="sr-only">Categories and point values</caption>
+                                <thead></thead><tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <aside class="panel score-card"><p class="eyebrow">LIVE STANDINGS</p><h3>Scoreboard</h3><ol id="scoreboard"></ol></aside>
+            </div>
+        </section>
+        <section id="final" hidden>
+            <div class="page-heading"><p class="eyebrow">03 / THE LAST CHANCE</p><h2>Final Round</h2><p>Make your final move.</p></div>
+            <div class="game-layout">
+                <article class="question-card final-card">
+                    <p id="finalCategory"></p>
+                    <p id="finalStatus" aria-live="polite"></p>
+                    <p id="finalScore"></p>
+                    <form id="wagerForm" hidden>
+                        <label>Your wager <input name="wager" type="number" min="0" step="1" required></label>
+                        <button>Submit Wager</button>
+                    </form>
+                    <p id="finalQuestion" hidden></p>
+                    <form id="finalAnswerForm" hidden>
+                        <label>Your final answer <input name="answer" required maxlength="300" autocomplete="off"></label>
+                        <button>Submit Answer</button>
+                    </form>
+                    <button id="closeFinalStage" class="secondary" hidden>Close Submissions</button>
+                    <div id="finalHost" hidden>
+                        <p id="finalCorrect"></p><div id="finalJudgments"></div><button id="finishGame" hidden>Show Results</button>
+                    </div>
+                    <p id="finalOwnSubmission"></p>
+                </article>
+                <aside class="panel score-card"><p class="eyebrow">LIVE STANDINGS</p><h3>Scoreboard</h3><ol id="finalScoreboard"></ol></aside>
+            </div>
+        </section>
+        <section id="results" hidden>
+            <div class="page-heading"><p class="eyebrow">04 / THAT'S A WRAP</p><h2>Game Results</h2></div>
+            <div class="results-card panel">
+                <span class="winner-icon" aria-hidden="true">✦</span><p class="eyebrow">TOP OF THE BOARD</p><p id="winner"></p>
+                <ol id="finalRanking"></ol><button id="playAgain">Return Home</button>
+            </div>
+        </section>
+    </main>
+    <footer><span>LIVE QUIZ SHOW</span><span>Think fast. Play fair.</span></footer>
 </body>
 </html>
