@@ -1,6 +1,7 @@
-.venv/
-__pycache__/
 instance/
+*.db
+__pycache__/
+.venv/
 .DS_Store
 /Final Project.pdf
 .env
