@@ -137,6 +137,11 @@ button.remove-player:hover { background: #fff0f2; }
 #questionTitle, #finalCategory { color: #535b9d; font-size: .85rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
 #question, #finalQuestion { font-size: clamp(1.45rem, 3vw, 2.15rem); font-weight: 760; letter-spacing: -.04em; line-height: 1.25; margin: 16px 0; overflow-wrap: anywhere; }
 #buzzStatus, #finalStatus, #finalScore { color: var(--muted); font-size: .9rem; margin: 10px 0 15px; }
+#answerTimer { display: flex; align-items: center; gap: 12px; color: var(--primary); font-size: .85rem; font-weight: 700; margin-bottom: 16px; }
+#answerTimer.urgent { color: var(--bad); }
+.timer-track { flex: 1; height: 8px; border-radius: 8px; overflow: hidden; background: #ebebf5; }
+#timerFill { height: 100%; background: currentColor; transform-origin: left; }
+#timerSeconds { min-width: 3ch; text-align: right; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 #buzzButton { width: 100%; min-height: 65px; background: var(--lime); color: var(--primary-dark); font-size: 1.3rem; letter-spacing: .08em; text-transform: uppercase; border: 1px solid #c4d777; box-shadow: 0 4px 0 #a8b85e; }
 #buzzButton:not(:disabled):hover { background: #d3eb71; box-shadow: 0 6px 0 #a8b85e; }
 #buzzButton:disabled { box-shadow: none; }

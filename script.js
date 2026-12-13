@@ -250,12 +250,40 @@ async function run(callback, form) {
     finally { pending = false; }
 }
 const send = (action, data) => run(() => transport.send(action, data));
+let timerFrame;
+function renderAnswerTimer(s) {
+    cancelAnimationFrame(timerFrame);
+    const active = s?.phase === "answering" && s.answerMs != null;
+    show("answerTimer", active);
+    show("spokenAnswer", active && s.host);
+    if (!active) return;
+
+    const deadline = performance.now() + s.answerMs;
+    const timer = $("answerTimer"), fill = $("timerFill"), seconds = $("timerSeconds");
+    function tick() {
+        const left = Math.max(0, deadline - performance.now());
+        const label = Math.ceil(left / 1000) + "s";
+        if (seconds.textContent !== label) seconds.textContent = label;
+        timer.classList.toggle("urgent", left <= 3000);
+        fill.style.transform = `scaleX(${left / s.answerLimitMs})`;
+        if (left > 0) {
+            timerFrame = requestAnimationFrame(tick);
+        } else {
+            show("answerForm", false);
+            show("spokenAnswer", false);
+            $("correctButton").disabled = $("wrongButton").disabled = true;
+        }
+    }
+    tick();
+}
+
 function render(s) {
     if (dialog.open && (!s || s.phase !== current.phase || s.players.length !== current.players.length)) {
         dialog.close();
     }
     const enteringLobby = s?.phase === "lobby" && current?.phase !== "lobby";
     current = s;
+    renderAnswerTimer(s);
     updateConnection();
     show("accountControls", !s);
     document.querySelector("main").inert = !!s && !s.hostOnline;
@@ -324,8 +352,12 @@ function renderGame(s) {
     if (lastClueId !== s.clue.id) { $("answerForm").reset(); lastClueId = s.clue.id; }
     setText("questionTitle", `${s.clue.category} — ${s.clue.points} points`); setText("question", s.clue.question);
     const answering = s.phase === "answering", buzzing = s.phase === "buzzing", revealed = s.phase === "reveal";
-    setText("buzzStatus", buzzing ? (s.attempted.includes(s.me) ? "You already tried. Waiting for another player." : "Buzzers are open!") : answering ? `${playerName(s, s.buzzed)} buzzed first!${s.answerSubmitted ? " Answer submitted." : ""}` : "Question complete.");
-    show("buzzButton", !s.host && !revealed); $("buzzButton").disabled = !buzzing || s.attempted.includes(s.me);
+    const timeout = s.timedOut ? `Time’s up for ${playerName(s, s.timedOut)}. ` : "";
+    let status = "Question complete.";
+    if (buzzing) status = s.attempted.includes(s.me) ? "Waiting for another player." : "Buzzers are open!";
+    if (answering) status = `${playerName(s, s.buzzed)} buzzed first!${s.answerSubmitted ? " Answer submitted." : ""}`;
+    setText("buzzStatus", timeout + status);
+    show("buzzButton", !s.host && buzzing); $("buzzButton").disabled = s.attempted.includes(s.me);
     show("answerForm", !s.host && answering && s.buzzed === s.me && !s.answerSubmitted);
     show("hostControls", s.host && !revealed);
     setText("hostAnswer", `Correct answer: ${s.clue.answer || ""}`);
@@ -381,8 +413,9 @@ bindForm("wagerForm", data => transport.send("submit_wager", { wager: Number(dat
 bindForm("finalAnswerForm", data => transport.send("submit_final_answer", { answer: data.answer }));
 $("startGame").onclick = () => send("start_game");
 $("buzzButton").onclick = () => send("buzz");
-$("correctButton").onclick = () => send("judge_answer", { correct: true });
-$("wrongButton").onclick = () => send("judge_answer", { correct: false });
+$("spokenAnswer").onclick = () => send("spoken_answer", { playerId: current.buzzed });
+$("correctButton").onclick = () => send("judge_answer", { playerId: current.buzzed, correct: true });
+$("wrongButton").onclick = () => send("judge_answer", { playerId: current.buzzed, correct: false });
 $("skipButton").onclick = () => send("end_clue");
 $("nextClue").onclick = () => send("next_clue");
 $("startFinal").onclick = () => send("start_final");

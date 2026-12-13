@@ -33,6 +33,7 @@ class Room(db.Model):
     attempted = db.Column(db.JSON, nullable=False, default=list)
     buzzed_id = db.Column(db.String(32))
     submitted_answer = db.Column(db.String(300))
+    answer_timer = db.relationship("AnswerTimer", uselist=False, cascade="all, delete-orphan")
     board = db.relationship("GameBoard", uselist=False, cascade="all, delete-orphan")
     last_result = db.relationship("GameResult", uselist=False, cascade="all, delete-orphan")
     members = db.relationship("Member", back_populates="room", order_by="Member.seat",
@@ -49,6 +50,11 @@ class Room(db.Model):
     @property
     def finalists(self):
         return [p for p in self.players if p.score > 0 or p.wager is not None]
+
+
+class AnswerTimer(db.Model):
+    room_code = db.Column(db.ForeignKey("room.code"), primary_key=True)
+    deadline_ms = db.Column(db.BigInteger, nullable=False)
 
 
 class GameBoard(db.Model):

@@ -1,13 +1,14 @@
 import os
 import secrets
-from threading import Lock
+from threading import Lock, Timer, current_thread
 
 from flask import Flask, request, send_from_directory
 from flask_socketio import SocketIO
 from sqlalchemy.exc import SQLAlchemyError
 
 from accounts import accounts, find_login, token_hash
-from game import RuleError, apply_action, clean_text, leave, make_board, require, return_to_lobby, state_for
+from game import (ANSWER_MS, RuleError, answer_time_left, apply_action, clean_text, leave,
+                  make_board, reopen_buzzers, require, return_to_lobby, state_for)
 from models import AccountSeat, Member, Room, User, db
 
 
@@ -92,6 +93,7 @@ def create_app(config=None):
     socket = SocketIO(app, async_mode="threading", max_http_buffer_size=16384)
     lock = Lock()
     connections = {}
+    timers = {}
 
     @app.get("/")
     @app.get("/style.css")
@@ -99,7 +101,32 @@ def create_app(config=None):
     def asset():
         return send_from_directory(app.root_path, request.path[1:] or "index.html")
 
+    def timer_elapsed(code):
+        with lock, app.app_context():
+            if timers.get(code) is not current_thread():
+                return
+            timers.pop(code)
+            room = db.session.get(Room, code)
+            if room:
+                broadcast(room)
+
     def broadcast(room):
+        timer = timers.pop(room.code, None)
+        if timer:
+            timer.cancel()
+        remaining = answer_time_left(room)
+        timed_out = None
+        if remaining == 0:
+            timed_out = room.buzzed_id
+            reopen_buzzers(room)
+            db.session.commit()
+            remaining = None
+        elif remaining is not None:
+            timer = Timer(remaining / 1000, timer_elapsed, args=(room.code,))
+            timer.daemon = True
+            timers[room.code] = timer
+            timer.start()
+
         members = {member.id: member for member in room.members}
         online = set(connections.values())
         for sid, member_id in list(connections.items()):
@@ -109,7 +136,9 @@ def create_app(config=None):
                 del connections[sid]
                 socket.emit("ended", "The room has closed.", to=sid)
             else:
-                socket.emit("state", state_for(room, members[member_id], online), to=sid)
+                state = state_for(room, members[member_id], online)
+                state.update(answerMs=remaining, answerLimitMs=ANSWER_MS, timedOut=timed_out)
+                socket.emit("state", state, to=sid)
 
     @socket.on("command")
     def command(payload=None):
@@ -133,6 +162,10 @@ def create_app(config=None):
                 member = db.session.get(Member, connections[sid])
                 require(member is not None, "This session has ended.")
                 room = member.room
+                if answer_time_left(room) == 0:
+                    broadcast(room)
+                    if action in ("submit_answer", "spoken_answer", "judge_answer"):
+                        return {"error": "Time is up for that answer."}
                 if action in ("leave", "remove_player"):
                     target = member
                     reason = "You left in another tab."

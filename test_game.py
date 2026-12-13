@@ -1,6 +1,7 @@
 import random
 import tempfile
 import unittest
+from threading import Event
 from unittest.mock import patch
 
 from app import create_app
@@ -160,6 +161,77 @@ class QuizTests(unittest.TestCase):
         lobby = self.state(self.host)
         self.assertEqual(lobby["players"], [])
         self.assertEqual(lobby["lastResults"], [{"name": "Bob", "score": -200}])
+
+    @patch("game.ANSWER_MS", 200)
+    def test_buzzers_reopen_automatically_without_client_input(self):
+        self.send(self.host, "start_game")
+        self.send(self.host, "select_clue", clueId="0-0")
+        expired = Event()
+        emit = self.socket.emit
+
+        def observe(event, state, **kwargs):
+            emit(event, state, **kwargs)
+            if event == "state" and state.get("timedOut") == self.alice_id:
+                expired.set()
+
+        with patch.object(self.socket, "emit", observe):
+            self.send(self.alice, "buzz")
+            self.assertTrue(expired.wait(3))
+            self.send(self.bob, "buzz")
+            self.send(self.host, "end_clue")
+        self.assertIsNone(self.state(self.host)["answerMs"])
+
+    @patch("game.now_ms")
+    def test_answer_deadline_survives_reconnect_and_rejects_late_actions(self, clock):
+        clock.return_value = 1000
+        self.send(self.host, "start_game")
+        self.send(self.host, "select_clue", clueId="0-0")
+        self.send(self.alice, "buzz")
+        for client in (self.host, self.alice, self.bob):
+            self.assertEqual(self.state(client)["answerMs"], 10000)
+
+        self.alice.disconnect()
+        clock.return_value = 8000
+        self.alice = self.client()
+        self.send(self.alice, "resume", token=self.alice_token)
+        self.assertEqual(self.state(self.alice)["answerMs"], 3000)
+        clock.return_value = 11000
+        self.reject(self.alice, "submit_answer", answer="Late")
+        reopened = self.state(self.bob)
+        self.assertEqual(reopened["phase"], "buzzing")
+        self.assertEqual(reopened["timedOut"], self.alice_id)
+        self.assertIsNone(reopened["answerMs"])
+        self.reject(self.alice, "buzz")
+        self.send(self.bob, "buzz")
+        self.assertEqual(self.state(self.bob)["answerMs"], 10000)
+        self.reject(self.host, "judge_answer", playerId=self.alice_id, correct=True)
+        clock.return_value = 21001
+        self.reject(self.host, "judge_answer", playerId=self.bob_id, correct=True)
+        revealed = self.state(self.host)
+        self.assertEqual(revealed["phase"], "reveal")
+        self.assertEqual(revealed["timedOut"], self.bob_id)
+        self.assertEqual([p["score"] for p in revealed["players"]], [0, 0])
+
+    @patch("game.now_ms")
+    def test_typed_and_spoken_answers_stop_timer_for_judging(self, clock):
+        clock.return_value = 1000
+        self.send(self.host, "start_game")
+        self.send(self.host, "select_clue", clueId="0-0")
+        self.send(self.alice, "buzz")
+        self.reject(self.alice, "spoken_answer")
+        self.send(self.host, "spoken_answer", playerId=self.alice_id)
+        self.assertIsNone(self.state(self.alice)["answerMs"])
+        self.reject(self.alice, "submit_answer", answer="Changed")
+        clock.return_value = 12000
+        self.send(self.host, "judge_answer", correct=False)
+        self.send(self.bob, "buzz")
+        self.send(self.bob, "submit_answer", answer="Test")
+        self.assertIsNone(self.state(self.host)["answerMs"])
+        self.reject(self.host, "spoken_answer")
+        clock.return_value = 24000
+        self.send(self.host, "judge_answer", correct=True)
+        scores = [p["score"] for p in self.state(self.bob)["players"]]
+        self.assertEqual(scores, [-200, 200])
 
     def test_first_buzz_retries_and_scores(self):
         self.send(self.host, "start_game")
