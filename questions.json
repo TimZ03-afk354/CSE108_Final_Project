@@ -1,0 +1,151 @@
+{
+    "board": [
+        { "name": "Web Development", "clues": [
+            ["What does HTML stand for?", "HyperText Markup Language"],
+            ["Which HTTP method retrieves data?", "GET"],
+            ["Which language styles web pages?", "CSS"],
+            ["What does HTTP 404 mean?", "Not Found"],
+            ["What enables two-way communication over a persistent connection?", "WebSocket"],
+            ["Which HTML attribute associates a label with a specific input ID?", "for"],
+            ["Which HTTP response header tells a browser where to go after a 301 redirect?", "Location"]
+        ] },
+        { "name": "Python", "clues": [
+            ["Which keyword defines a function?", "def"],
+            ["Which function returns the number of items?", "len"],
+            ["Which sequence type is immutable: list or tuple?", "tuple"],
+            ["Which data type stores key-value pairs?", "dict / dictionary"],
+            ["What keyword handles an exception?", "except"],
+            ["Which built-in function pairs each item in an iterable with a running index?", "enumerate"],
+            ["Which Python keyword lets a generator produce a value and pause until the next request?", "yield"]
+        ] },
+        { "name": "Databases", "clues": [
+            ["What does SQL stand for?", "Structured Query Language"],
+            ["What uniquely identifies a row?", "Primary key"],
+            ["What references a key in another table?", "Foreign key"],
+            ["Which SQL operation combines related rows?", "JOIN"],
+            ["What table links a many-to-many relationship?", "Junction table"],
+            ["Which SQL clause filters groups after aggregation?", "HAVING"],
+            ["In the ACID properties of transactions, which property means all changes succeed or none do?", "Atomicity"]
+        ] },
+        { "name": "Science", "clues": [
+            ["What is H2O?", "Water"],
+            ["Which planet is closest to the Sun?", "Mercury"],
+            ["What force attracts objects with mass?", "Gravity"],
+            ["Which gas do plants absorb for photosynthesis?", "Carbon dioxide"],
+            ["What is the chemical symbol for gold?", "Au"],
+            ["What is the name for a solid changing directly into a gas?", "Sublimation"],
+            ["Which subatomic particles determine whether two atoms of the same element are different isotopes?", "Neutrons"]
+        ] },
+        { "name": "General Knowledge", "clues": [
+            ["How many days are in a week?", "Seven"],
+            ["What is the capital of France?", "Paris"],
+            ["How many sides does a hexagon have?", "Six"],
+            ["What is the largest ocean?", "Pacific Ocean"],
+            ["In what year did humans first land on the Moon?", "1969"],
+            ["Which instrument measures atmospheric pressure?", "Barometer"],
+            ["What is the name for a word or phrase that reads the same backward and forward?", "Palindrome"]
+        ] },
+        { "name": "World Geography", "clues": [
+            ["Which continent contains Brazil?", "South America"],
+            ["Which country is shaped like a boot and includes the island of Sicily?", "Italy"],
+            ["Which river flows through Cairo?", "The Nile"],
+            ["What is the capital of Canada?", "Ottawa"],
+            ["Which mountain range runs along the western edge of South America?", "The Andes"],
+            ["Which strait separates Spain from Morocco?", "The Strait of Gibraltar"],
+            ["Which country is completely surrounded by South Africa?", "Lesotho"]
+        ] },
+        { "name": "Space", "clues": [
+            ["What star is at the center of our solar system?", "The Sun"],
+            ["Which planet is nicknamed the Red Planet?", "Mars"],
+            ["What is the name of our galaxy?", "The Milky Way"],
+            ["Which planet is the largest in our solar system?", "Jupiter"],
+            ["What unit of distance is defined by how far light travels in a year?", "A light-year"],
+            ["Which planet has a large moon named Titan?", "Saturn"],
+            ["What is the boundary around a black hole beyond which light cannot escape?", "The event horizon"]
+        ] },
+        { "name": "Math", "clues": [
+            ["What is 25 percent of 80?", "20"],
+            ["How many degrees are in a right angle?", "90"],
+            ["What is the only even prime number?", "2"],
+            ["What is the area of a triangle with a base of 12 and a height of 5?", "30 square units"],
+            ["What is the next number in the Fibonacci sequence after 5, 8, 13 and 21?", "34"],
+            ["How many different ways can four people stand in a single line?", "24"],
+            ["When rolling two fair six-sided dice, what is the probability of getting a sum of seven?", "1 in 6"]
+        ] },
+        { "name": "Music", "clues": [
+            ["Which instrument has black and white keys and pedals, and comes in grand and upright models?", "Piano"],
+            ["How many strings does a standard violin have?", "Four"],
+            ["What musical term describes how fast a piece is played?", "Tempo"],
+            ["What symbol raises a note by a half step?", "A sharp"],
+            ["Which composer wrote the Four Seasons violin concertos?", "Antonio Vivaldi"],
+            ["What term means to gradually get louder?", "Crescendo"],
+            ["How many semitones make up a perfect fifth?", "Seven"]
+        ] },
+        { "name": "Food", "clues": [
+            ["Which fruit is the main ingredient in guacamole?", "Avocado"],
+            ["What type of bean is used to make tofu?", "Soybean"],
+            ["Which grain is the base of a traditional risotto?", "Rice"],
+            ["Which legume is the main ingredient in traditional hummus?", "Chickpeas / garbanzo beans"],
+            ["What process uses yeast to turn sugars into alcohol and carbon dioxide?", "Fermentation"],
+            ["Which spice comes from the dried stigmas of crocus flowers?", "Saffron"],
+            ["What is the browning reaction between amino acids and reducing sugars called?", "The Maillard reaction"]
+        ] },
+        { "name": "Sports", "clues": [
+            ["How many points is a basketball free throw worth?", "One"],
+            ["Which sport uses the terms birdie, eagle and par?", "Golf"],
+            ["How many players does a soccer team have on the field at full strength?", "Eleven"],
+            ["In tennis, what word means a score of zero?", "Love"],
+            ["In baseball, how many outs end a half-inning?", "Three"],
+            ["How many events are in a decathlon?", "Ten"],
+            ["In kilometers, what is the official distance of a marathon?", "42.195 km"]
+        ] },
+        { "name": "Animals", "clues": [
+            ["Which animal is famous for its black and white stripes and resembles a horse?", "Zebra"],
+            ["What is a young frog called before it grows legs?", "Tadpole"],
+            ["Which mammal is capable of true powered flight?", "A bat"],
+            ["What is the largest animal known to have lived on Earth?", "Blue whale"],
+            ["How many hearts does an octopus have?", "Three"],
+            ["What is the term for an animal that is most active at dawn and dusk?", "Crepuscular"],
+            ["What group of egg-laying mammals includes the platypus and echidnas?", "Monotremes"]
+        ] },
+        { "name": "World History", "clues": [
+            ["Which ancient civilization built the pyramids at Giza?", "The ancient Egyptians"],
+            ["In which country did the ancient Olympic Games begin?", "Greece"],
+            ["Which city was divided by a wall that fell in 1989?", "Berlin"],
+            ["Which empire built Machu Picchu?", "The Inca Empire"],
+            ["What was the network of trade routes connecting China and the Mediterranean called?", "The Silk Road"],
+            ["Which document did King John seal at Runnymede in 1215?", "Magna Carta"],
+            ["What was the capital of the Byzantine Empire for most of its history?", "Constantinople"]
+        ] },
+        { "name": "Literature", "clues": [
+            ["Who wrote Romeo and Juliet?", "William Shakespeare"],
+            ["What do we call the person who tells the story in a novel?", "The narrator"],
+            ["Which novel by Herman Melville follows a hunt for a white whale?", "Moby-Dick"],
+            ["Who wrote Pride and Prejudice?", "Jane Austen"],
+            ["What figure of speech compares two things using like or as?", "Simile"],
+            ["What is the name of the epic poem about Odysseus returning to Ithaca?", "The Odyssey"],
+            ["Which author published Middlemarch under the pen name George Eliot?", "Mary Ann Evans"]
+        ] },
+        { "name": "Computers", "clues": [
+            ["Which two digits are used in binary?", "0 and 1"],
+            ["What does CPU stand for?", "Central processing unit"],
+            ["How many bits are in a byte on modern computers?", "Eight"],
+            ["Which volatile memory holds programs and data currently in use?", "RAM / random access memory"],
+            ["What is the decimal value of the binary number 1010?", "10"],
+            ["Which data structure removes the most recently added item first?", "A stack"],
+            ["What is the worst-case time complexity of binary search on a sorted array?", "O(log n)"]
+        ] }
+    ],
+    "finalClues": [
+        { "category": "Web Technologies", "question": "Which HTTP status code means that a new resource was successfully created?", "answer": "201 (Created)" },
+        { "category": "Astronomy", "question": "Which planet takes longer to rotate once on its axis than to orbit the Sun?", "answer": "Venus" },
+        { "category": "Geometry", "question": "How many diagonals can be drawn between the vertices of a regular octagon?", "answer": "20" },
+        { "category": "Art", "question": "Which artist painted The Starry Night in 1889?", "answer": "Vincent van Gogh" },
+        { "category": "World Capitals", "question": "What national capital was built between Sydney and Melbourne as a compromise between the two cities?", "answer": "Canberra" },
+        { "category": "Human Anatomy", "question": "What is the smallest bone in the human body?", "answer": "The stapes / stirrup" },
+        { "category": "Chemistry", "question": "Which element takes its chemical symbol, W, from the name wolfram?", "answer": "Tungsten" },
+        { "category": "Number Systems", "question": "What is the decimal value of the hexadecimal number FF?", "answer": "255" },
+        { "category": "Exploration", "question": "Which ship carried Charles Darwin on his five-year voyage around the world?", "answer": "HMS Beagle" },
+        { "category": "Languages", "question": "What language gave English the words tsunami, karaoke and origami?", "answer": "Japanese" }
+    ]
+}

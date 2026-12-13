@@ -1,0 +1,248 @@
+"""Quiz rules and the public view of a room for each participant."""
+import json
+import random
+from pathlib import Path
+
+from models import GameBoard
+
+COLUMNS = ROWS = 5
+
+
+def load_bank():
+    bank = json.loads(Path(__file__).with_name("questions.json").read_text(encoding="utf-8"))
+    names = set()
+    for category in bank["board"]:
+        name = category["name"].strip().casefold()
+        if not name or name in names:
+            raise ValueError(f"Each category needs a unique name in questions.json: {name!r}")
+        names.add(name)
+        questions = set()
+        for question, answer in category["clues"]:
+            key = question.strip().casefold()
+            if not key or not answer.strip() or key in questions:
+                raise ValueError(f"Empty or duplicate clue in {name}: {question!r}")
+            questions.add(key)
+        if len(questions) < ROWS:
+            raise ValueError(f"{name} needs at least {ROWS} clues.")
+    if len(names) < COLUMNS or not bank["finalClues"]:
+        raise ValueError(f"Provide at least {COLUMNS} categories and one final clue.")
+    for final in bank["finalClues"]:
+        if not all(final[field].strip() for field in ("category", "question", "answer")):
+            raise ValueError("Each final clue needs a category, question and answer.")
+    return bank
+
+
+BANK = load_bank()
+
+
+def make_board(*, legacy=False):
+    """Save the selected questions themselves so later edits can't change a game."""
+    categories = BANK["board"][:COLUMNS] if legacy else random.sample(BANK["board"], COLUMNS)
+    clues = {}
+    for col, category in enumerate(categories):
+        pool = category["clues"]
+        # The bank lists easier questions first. Keep that order after sampling.
+        indices = range(ROWS) if legacy else sorted(random.sample(range(len(pool)), ROWS))
+        for row, index in enumerate(indices):
+            question, answer = pool[index]
+            clues[f"{col}-{row}"] = dict(category=category["name"], points=200 * (row + 1),
+                                        question=question, answer=answer)
+    final = BANK["finalClues"][0] if legacy else random.choice(BANK["finalClues"])
+    return GameBoard(clues=clues, final_clue=final)
+
+
+class RuleError(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise RuleError(message)
+
+
+def clean_text(value, label, limit):
+    text = value.strip() if isinstance(value, str) else ""
+    require(0 < len(text) <= limit, f"Enter a {label} (1–{limit} characters).")
+    return text
+
+
+def reveal(room):
+    room.used = [*room.used, room.active_clue]
+    room.phase = "reveal"
+
+
+def reopen_buzzers(room):
+    room.buzzed_id = room.submitted_answer = None
+    if all(p.id in room.attempted for p in room.players):
+        reveal(room)
+    else:
+        room.phase = "buzzing"
+
+
+def advance_final(room):
+    if room.phase == "final_wager" and all(p.wager is not None for p in room.finalists):
+        room.phase = "final_answer"
+    if room.phase == "final_answer" and all(p.final_answer is not None for p in room.finalists):
+        room.phase = "final_judge"
+
+
+def leave(room, member):
+    if room.phase == "finished":
+        return  # Keep the final rankings intact.
+    if member.is_host:
+        room.phase = "cancelled"
+        return
+    room.members.remove(member)
+    if room.phase == "lobby":
+        return
+    if not room.players:
+        room.phase = "cancelled"
+        return
+    if room.chooser_id == member.id:
+        room.chooser_id = room.players[0].id
+    if room.phase == "buzzing" or (room.phase == "answering" and room.buzzed_id == member.id):
+        reopen_buzzers(room)
+    advance_final(room)
+
+
+# Phases and privileges are checked before any score or room changes.
+ACTIONS = {
+    "start_game": ("lobby",),
+    "select_clue": ("board",),
+    "buzz": ("buzzing",),
+    "submit_answer": ("answering",),
+    "judge_answer": ("answering",),
+    "end_clue": ("buzzing", "answering"),
+    "next_clue": ("reveal",),
+    "start_final": ("board",),
+    "submit_wager": ("final_wager",),
+    "submit_final_answer": ("final_answer",),
+    "close_final_stage": ("final_wager", "final_answer"),
+    "judge_final": ("final_judge",),
+    "finish_game": ("final_judge",),
+}
+PLAYER_ACTIONS = {"buzz", "submit_answer", "submit_wager", "submit_final_answer"}
+
+
+def apply_action(room, actor, action, data, online):
+    require(action in ACTIONS and room.phase in ACTIONS[action], "That action is not available now.")
+    if action in PLAYER_ACTIONS:
+        require(not actor.is_host, "Only players can do that.")
+    elif action == "select_clue":
+        require(actor.is_host or actor.id == room.chooser_id, "It is another player's turn.")
+    else:
+        require(actor.is_host, "Only the host can do that.")
+
+    if action == "start_game":
+        first = next((p for p in room.players if p.id in online), None)
+        require(first, "At least one player must be connected.")
+        room.board = make_board()
+        room.chooser_id = first.id
+        room.phase = "board"
+    elif action == "select_clue":
+        clue = data.get("clueId")
+        require(isinstance(clue, str) and clue in room.board.clues and clue not in room.used,
+                "That clue is unavailable.")
+        room.active_clue = clue
+        room.phase = "buzzing"
+    elif action == "buzz":
+        require(actor.id not in room.attempted, "You already tried this clue.")
+        room.buzzed_id = actor.id
+        room.attempted = [*room.attempted, actor.id]
+        room.phase = "answering"
+    elif action == "submit_answer":
+        require(actor.id == room.buzzed_id and room.submitted_answer is None,
+                "You cannot submit now.")
+        room.submitted_answer = clean_text(data.get("answer"), "response", 300)
+    elif action == "judge_answer":
+        correct = data.get("correct")
+        require(type(correct) is bool, "Invalid judgment.")
+        answering = next(p for p in room.players if p.id == room.buzzed_id)
+        answering.score += room.board.clues[room.active_clue]["points"] * (1 if correct else -1)
+        if correct:
+            room.chooser_id = answering.id
+            reveal(room)
+        else:
+            reopen_buzzers(room)
+    elif action == "end_clue":
+        reveal(room)
+    elif action == "next_clue":
+        room.active_clue = room.buzzed_id = room.submitted_answer = None
+        room.attempted = []
+        room.phase = "board"
+    elif action == "start_final":
+        room.phase = "final_wager"
+        advance_final(room)
+    elif action == "submit_wager":
+        require(actor in room.finalists and actor.wager is None, "You cannot wager now.")
+        wager = data.get("wager")
+        require(type(wager) is int and 0 <= wager <= actor.score,
+                "Wager must be a whole number between 0 and your score.")
+        actor.wager = wager
+        advance_final(room)
+    elif action == "submit_final_answer":
+        require(actor in room.finalists and actor.final_answer is None, "You cannot submit now.")
+        actor.final_answer = clean_text(data.get("answer"), "response", 300)
+        advance_final(room)
+    elif action == "close_final_stage":
+        require(data.get("stage") == room.phase, "That stage has already closed.")
+        for player in room.finalists:
+            if room.phase == "final_wager" and player.wager is None:
+                player.wager = 0
+            elif room.phase == "final_answer" and player.final_answer is None:
+                player.final_answer = "(No answer)"
+                player.correct = False
+        advance_final(room)
+    elif action == "judge_final":
+        player = next((p for p in room.finalists if p.id == data.get("playerId")), None)
+        require(player and player.correct is None and type(data.get("correct")) is bool,
+                "Invalid or duplicate judgment.")
+        player.correct = data["correct"]
+    elif action == "finish_game":
+        require(all(p.correct is not None for p in room.finalists), "Judge all answers first.")
+        for player in room.finalists:
+            player.score += player.wager if player.correct else -player.wager
+        room.phase = "finished"
+
+
+def final_view(room, viewer):
+    if not room.phase.startswith("final_") and room.phase != "finished":
+        return None
+    review = room.phase == "finished" or (viewer.is_host and room.phase == "final_judge")
+    entries = []
+    for player in room.finalists:
+        visible = review or viewer == player
+        entries.append(dict(playerId=player.id, wagered=player.wager is not None,
+                            answered=player.final_answer is not None,
+                            wager=player.wager if visible else None,
+                            answer=player.final_answer if visible else None,
+                            correct=player.correct if review else None))
+    final = room.board.final_clue
+    return dict(category=final["category"], entries=entries,
+                question=final["question"] if room.phase != "final_wager" else None,
+                answer=final["answer"] if review else None)
+
+
+def state_for(room, viewer, online):
+    selected = room.board.clues if room.board else {}
+    categories = {}
+    for key, item in selected.items():
+        column = categories.setdefault(item["category"], [])
+        column.append(dict(id=key, points=item["points"], used=key in room.used))
+    board = [dict(name=name, clues=clues) for name, clues in categories.items()]
+    clue = None
+    if room.active_clue:
+        clue = dict(selected[room.active_clue], id=room.active_clue)
+        if not viewer.is_host and room.phase != "reveal":
+            clue["answer"] = None
+    return dict(
+        code=room.code, phase=room.phase, me=viewer.id, host=viewer.is_host,
+        hostName=room.host.name, hostOnline=room.host.id in online,
+        players=[dict(id=p.id, name=p.name, score=p.score, online=p.id in online)
+                 for p in room.players],
+        board=board, clue=clue, chooser=room.chooser_id,
+        buzzed=room.buzzed_id, attempted=room.attempted,
+        answerSubmitted=room.submitted_answer is not None,
+        submittedAnswer=room.submitted_answer if viewer.is_host else None,
+        final=final_view(room, viewer),
+    )

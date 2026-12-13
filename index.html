@@ -7,6 +7,7 @@
     <title>Live Quiz Show</title>
     <link rel="stylesheet" href="style.css">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232b3066'/%3E%3Cpath d='M35 9 17 36h14l-2 19 19-28H34z' fill='%23e3f78c'/%3E%3C/svg%3E">
+    <script src="static/socket.io.min.js" defer></script>
     <script src="script.js" defer></script>
 </head>
 <body>
@@ -17,7 +18,7 @@
                 <h1>Live Quiz <span>Show</span><small>THE GAME IS ON.</small></h1>
             </div>
             <div class="header-actions">
-                <p id="connection">Local demo — no backend connection.</p>
+                <p id="connection" role="status">Connecting…</p>
                 <button id="leave" class="secondary" hidden>Return Home</button>
             </div>
         </div>
@@ -42,7 +43,7 @@
                     <h3>Create a game</h3>
                     <p>Run the show, choose clues and judge answers.</p>
                     <form id="createForm">
-                        <label>Host name <input name="name" required maxlength="30" value="Host"></label>
+                        <label>Host name <input name="name" required maxlength="30" autocomplete="off"></label>
                         <button>Create Game <span aria-hidden="true">↗</span></button>
                     </form>
                 </article>
@@ -52,15 +53,15 @@
                     <p>Enter a room code and compete for the top spot.</p>
                     <form id="joinForm">
                         <label>Player name <input name="name" required maxlength="30" placeholder="Your name"></label>
-                        <label>Room code <input name="code" required maxlength="6" autocomplete="off" placeholder="6-digit code" inputmode="numeric"></label>
+                        <label>Room code <input name="code" required maxlength="6" pattern="[0-9]{6}" autocomplete="off" placeholder="6-digit code" inputmode="numeric"></label>
                         <button>Join Game <span aria-hidden="true">→</span></button>
                     </form>
                 </article>
             </div>
-            <p class="demo-note"><strong>Local play:</strong> create a room in one tab and join with its code in other tabs of the same browser.</p>
+            <p class="join-note">Playing together? Open this site on each device and enter the host’s six-digit room code.</p>
         </section>
         <section id="lobby" hidden>
-            <div class="page-heading"><p class="eyebrow">01 / GET READY</p><h2>Game Lobby</h2><p id="lobbyRole"></p></div>
+            <div class="page-heading"><p class="eyebrow">01 / GET READY</p><h2 id="lobbyTitle"></h2><p id="lobbyRole"></p></div>
             <div class="lobby-layout">
                 <article class="room-card">
                     <p class="eyebrow">YOUR ROOM CODE</p>
@@ -143,6 +144,14 @@
             </div>
         </section>
     </main>
+    <dialog id="confirmation" class="panel" aria-labelledby="confirmTitle" aria-describedby="confirmDetail">
+        <h2 id="confirmTitle"></h2>
+        <p id="confirmDetail"></p>
+        <div class="button-row">
+            <button id="cancelAction" class="secondary" autofocus>Cancel</button>
+            <button id="confirmAction"></button>
+        </div>
+    </dialog>
     <footer><span>LIVE QUIZ SHOW</span><span>Think fast. Play fair.</span></footer>
 </body>
 </html>

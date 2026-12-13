@@ -1,245 +1,41 @@
 "use strict";
 
-// mock data for the local demo
-const sampleBoard = [
-    { name: "Web Development", clues: [
-        ["What does HTML stand for?", "HyperText Markup Language"],
-        ["Which HTTP method retrieves data?", "GET"],
-        ["Which language styles web pages?", "CSS"],
-        ["What does HTTP 404 mean?", "Not Found"],
-        ["What enables two-way communication over a persistent connection?", "WebSocket"]
-    ] },
-    { name: "Python", clues: [
-        ["Which keyword defines a function?", "def"],
-        ["Which function returns the number of items?", "len"],
-        ["Which sequence type is immutable: list or tuple?", "tuple"],
-        ["Which data type stores key-value pairs?", "dict / dictionary"],
-        ["What keyword handles an exception?", "except"]
-    ] },
-    { name: "Databases", clues: [
-        ["What does SQL stand for?", "Structured Query Language"],
-        ["What uniquely identifies a row?", "Primary key"],
-        ["What references a key in another table?", "Foreign key"],
-        ["Which SQL operation combines related rows?", "JOIN"],
-        ["What table links a many-to-many relationship?", "Junction table"]
-    ] },
-    { name: "Science", clues: [
-        ["What is H2O?", "Water"],
-        ["Which planet is closest to the Sun?", "Mercury"],
-        ["What force attracts objects with mass?", "Gravity"],
-        ["Which gas do plants absorb for photosynthesis?", "Carbon dioxide"],
-        ["What is the chemical symbol for gold?", "Au"]
-    ] },
-    { name: "General Knowledge", clues: [
-        ["How many days are in a week?", "Seven"],
-        ["What is the capital of France?", "Paris"],
-        ["How many sides does a hexagon have?", "Six"],
-        ["What is the largest ocean?", "Pacific Ocean"],
-        ["In what year did humans first land on the Moon?", "1969"]
-    ] }
-].map((category, c) => ({ name: category.name, clues: category.clues.map(([question, answer], r) => ({ id: `${c}-${r}`, points: (r + 1) * 200, question, answer })) }));
-const finalClue = { category: "Web Technologies", question: "Which HTTP status code means that a new resource was successfully created?", answer: "201 (Created)" };
+const sessionKey = "quiz-session";
+const socket = io({ autoConnect: false });
+let ready = false;
 
-// demo only game state and rules
-const roomKey = code => `quiz-demo-v1:${code}`;
-const sessionKey = "quiz-demo-v1:session";
-const loadRoom = code => JSON.parse(localStorage.getItem(roomKey(code)) || "null");
-const saveRoom = room => localStorage.setItem(roomKey(room.code), JSON.stringify(room));
-const requireRule = (condition, message) => { if (!condition) throw new Error(message); };
-const getClue = room => room.board.flatMap(c => c.clues).find(c => c.id === room.activeClue);
-const isHost = (room, id) => room.host.id === id;
-const findPlayer = (room, id) => room.players.find(p => p.id === id);
-const newId = () => crypto.randomUUID();
-const eligible = room => room.players.filter(p => p.score > 0);
-const allWagered = room => room.final.entries.every(e => e.wager !== null);
-const allAnswered = room => room.final.entries.every(e => e.answer !== null);
-const cleanName = name => { const result = String(name || "").trim(); requireRule(result.length > 0 && result.length <= 30, "Enter a name (1–30 characters)."); return result; };
-const cleanAnswer = answer => { const result = String(answer || "").trim(); requireRule(result.length > 0 && result.length <= 300, "Enter an answer (1–300 characters)."); return result; };
-
-function reveal(room) {
-    if (!room.used.includes(room.activeClue)) room.used.push(room.activeClue);
-    room.phase = "reveal";
+function updateConnection() {
+    const paused = current && !current.hostOnline && current.phase !== "finished";
+    $("connection").classList.toggle("online", ready && !paused);
+    setText("connection", !ready ? "Reconnecting…" : paused ? "Waiting for host to reconnect…" : "Connected");
 }
 
-function applyAction(room, actor, action, data = {}) {
-    const host = isHost(room, actor);
-    const player = findPlayer(room, actor);
-    const hostOnly = () => requireRule(host, "Only the host can do that.");
-    const phase = expected => requireRule(room.phase === expected, "That action is not available now.");
-    requireRule(host || player, "You are not in this room.");
-    switch (action) {
-        case "start_game":
-            hostOnly(); phase("lobby");
-            requireRule(room.players.length >= 1, "At least one player must join.");
-            room.chooser = room.players[0].id;
-            room.phase = "board";
-            break;
-        case "select_clue":
-            phase("board");
-            requireRule(host || actor === room.chooser, "It is another player's turn to choose.");
-            requireRule(room.board.some(c => c.clues.some(q => q.id === data.clueId)) && !room.used.includes(data.clueId), "That clue is unavailable.");
-            room.activeClue = data.clueId;
-            room.buzzed = null;
-            room.attempted = [];
-            room.submittedAnswer = null;
-            room.phase = "buzzing";
-            break;
-        case "buzz":
-            phase("buzzing"); requireRule(player && !room.attempted.includes(actor), "You cannot buzz again on this clue.");
-            room.buzzed = actor;
-            room.attempted.push(actor);
-            room.phase = "answering";
-            break;
-        case "submit_answer":
-            phase("answering"); requireRule(actor === room.buzzed && room.submittedAnswer === null, "You cannot submit now.");
-            room.submittedAnswer = cleanAnswer(data.answer);
-            break;
-        case "judge_answer": {
-            hostOnly(); phase("answering");
-            requireRule(typeof data.correct === "boolean", "Invalid judgment.");
-            const answering = findPlayer(room, room.buzzed);
-            requireRule(answering, "No active player.");
-            const delta = getClue(room).points * (data.correct ? 1 : -1);
-            answering.score += delta;
-            room.history.push({ clueId: room.activeClue, playerId: answering.id, correct: data.correct, points: delta, answer: room.submittedAnswer });
-            if (data.correct) { room.chooser = answering.id; reveal(room); }
-            else if (room.attempted.length === room.players.length) reveal(room);
-            else { room.buzzed = null; room.submittedAnswer = null; room.phase = "buzzing"; }
-            break;
-        }
-        case "end_clue":
-            hostOnly(); requireRule(["buzzing", "answering"].includes(room.phase), "No active clue.");
-            reveal(room); break;
-        case "next_clue":
-            hostOnly(); phase("reveal");
-            room.activeClue = null; room.buzzed = null; room.submittedAnswer = null; room.attempted = [];
-            room.phase = "board"; break;
-        case "start_final":
-            hostOnly(); phase("board");
-            room.final = { ...finalClue, entries: eligible(room).map(p => ({ playerId: p.id, wager: null, answer: null, correct: null })) };
-            room.phase = room.final.entries.length ? "final_wager" : "final_judge";
-            break;
-        case "submit_wager": {
-            phase("final_wager");
-            const entry = room.final.entries.find(e => e.playerId === actor);
-            requireRule(entry && entry.wager === null, "You cannot wager now.");
-            requireRule(Number.isInteger(data.wager) && data.wager >= 0 && data.wager <= player.score, "Wager must be a whole number between 0 and your score.");
-            entry.wager = data.wager;
-            if (allWagered(room)) room.phase = "final_answer";
-            break;
-        }
-        case "submit_final_answer": {
-            phase("final_answer");
-            const entry = room.final.entries.find(e => e.playerId === actor);
-            requireRule(entry && entry.answer === null, "You cannot submit now.");
-            entry.answer = cleanAnswer(data.answer);
-            if (allAnswered(room)) room.phase = "final_judge";
-            break;
-        }
-        case "close_final_stage":
-            hostOnly();
-            requireRule(["final_wager", "final_answer"].includes(room.phase), "No submissions to close.");
-            if (room.phase === "final_wager") {
-                room.final.entries.forEach(e => { if (e.wager === null) e.wager = 0; });
-                room.phase = "final_answer";
-            } else {
-                room.final.entries.forEach(e => { if (e.answer === null) { e.answer = "(No answer)"; e.correct = false; } });
-                room.phase = "final_judge";
-            }
-            break;
-        case "judge_final": {
-            hostOnly(); phase("final_judge");
-            const entry = room.final.entries.find(e => e.playerId === data.playerId);
-            requireRule(entry && entry.correct === null && typeof data.correct === "boolean", "Invalid or duplicate judgment.");
-            entry.correct = data.correct;
-            break;
-        }
-        case "finish_game":
-            hostOnly(); phase("final_judge");
-            requireRule(room.final.entries.every(e => e.correct !== null), "Judge all answers first.");
-            room.final.entries.forEach(e => { findPlayer(room, e.playerId).score += e.correct ? e.wager : -e.wager; });
-            room.phase = "finished";
-            break;
-        case "leave_lobby":
-            phase("lobby");
-            if (host) room.phase = "cancelled";
-            else room.players = room.players.filter(p => p.id !== actor);
-            break;
-        default: throw new Error("Unknown action.");
+function clearSession(reason = "") {
+    sessionStorage.removeItem(sessionKey);
+    render(null);
+    message(reason);
+}
+
+async function command(action, data) {
+    if (!socket.connected) throw new Error("Reconnecting. Please try again shortly.");
+    try {
+        return await socket.timeout(8000).emitWithAck("command", { action, data });
+    } catch {
+        // Ask for a fresh state instead of replaying an unconfirmed move.
+        if (socket.connected) socket.disconnect().connect();
+        throw new Error("Connection interrupted. Check the game before trying again.");
     }
 }
 
-// ui transport interface with local browser sync.
-// replace with HTTP/Socket.IO after backend integration.
-class LocalGameTransport {
-    constructor() { this.session = null; this.listeners = new Set(); }
-    async lock(callback) {
-        requireRule(navigator.locks, "Open the demo on localhost in a browser that supports Web Locks (such as Chrome).");
-        return navigator.locks.request("quiz-demo-v1:write", callback);
-    }
-    remember(session) { this.session = session; sessionStorage.setItem(sessionKey, JSON.stringify(session)); }
-    async create(name) {
-        const hostName = cleanName(name);
-        await this.lock(() => {
-            let code; do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (loadRoom(code));
-            const id = newId();
-            saveRoom({ code, host: { id, name: hostName }, players: [], board: structuredClone(sampleBoard), used: [], phase: "lobby", chooser: null, activeClue: null, buzzed: null, attempted: [], submittedAnswer: null, history: [], final: null });
-            this.remember({ code, id });
-        });
-        this.notify();
-    }
-    async join(code, name) {
-        code = String(code || "").trim(); name = cleanName(name);
-        await this.lock(() => {
-            const room = loadRoom(code);
-            requireRule(room && room.phase === "lobby", "Room not found or game already started.");
-            requireRule(![room.host, ...room.players].some(p => p.name.toLowerCase() === name.toLowerCase()), "That name is already in use.");
-            const id = newId(); room.players.push({ id, name, score: 0 }); saveRoom(room); this.remember({ code, id });
-        });
-        this.notify();
-    }
-    restore() { try { this.session = JSON.parse(sessionStorage.getItem(sessionKey) || "null"); } catch { this.session = null; } this.notify(); }
-    getState() {
-        if (!this.session) return null;
-        const room = loadRoom(this.session.code);
-        if (!room || (!isHost(room, this.session.id) && !findPlayer(room, this.session.id))) return null;
-        const id = this.session.id, host = isHost(room, id);
-        const clue = getClue(room);
-        // filter ui data by role; localStorage is still inspectable.
-        return {
-            code: room.code, me: id, host, hostName: room.host.name,
-            players: room.players.map(p => ({ ...p })), phase: room.phase, chooser: room.chooser,
-            board: room.board.map(c => ({ name: c.name, clues: c.clues.map(q => ({ id: q.id, points: q.points, used: room.used.includes(q.id) })) })),
-            clue: clue ? { id: clue.id, question: clue.question, points: clue.points, category: room.board.find(c => c.clues.some(q => q.id === clue.id)).name, answer: host || room.phase === "reveal" ? clue.answer : null } : null,
-            buzzed: room.buzzed, attempted: [...room.attempted], answerSubmitted: room.submittedAnswer !== null,
-            submittedAnswer: host ? room.submittedAnswer : null,
-            final: room.final ? {
-                category: room.final.category, question: ["final_answer", "final_judge", "finished"].includes(room.phase) ? room.final.question : null,
-                answer: (host && room.phase === "final_judge") || room.phase === "finished" ? room.final.answer : null,
-                entries: room.final.entries.map(e => ({ playerId: e.playerId, wagered: e.wager !== null, answered: e.answer !== null,
-                    wager: e.playerId === id || (host && room.phase === "final_judge") || room.phase === "finished" ? e.wager : null,
-                    answer: e.playerId === id || (host && room.phase === "final_judge") || room.phase === "finished" ? e.answer : null,
-                    correct: (host && room.phase === "final_judge") || room.phase === "finished" ? e.correct : null }))
-            } : null
-        };
-    }
+const transport = {
     async send(action, data = {}) {
-        requireRule(this.session, "Join a room first.");
-        await this.lock(() => {
-            const room = loadRoom(this.session.code); requireRule(room, "Room no longer exists.");
-            applyAction(room, this.session.id, action, data); saveRoom(room);
-        }); this.notify();
+        if (!ready) throw new Error("Waiting for the server. Please try again shortly.");
+        const result = await command(action, data);
+        if (result.error) throw new Error(result.error);
+        if (result.token) sessionStorage.setItem(sessionKey, result.token);
+        if (action === "leave") clearSession();
     }
-    subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
-    notify() { const state = this.getState(); this.listeners.forEach(listener => listener(state)); }
-    async leave() {
-        if (this.getState()?.phase === "lobby") await this.send("leave_lobby");
-        this.session = null; sessionStorage.removeItem(sessionKey); this.notify();
-    }
-}
-
-const transport = new LocalGameTransport();
-window.addEventListener("storage", event => { if (event.key === roomKey(transport.session?.code) || event.key === null) transport.notify(); });
+};
 
 const $ = id => document.getElementById(id);
 const setText = (id, text) => { $(id).textContent = text; };
@@ -249,10 +45,54 @@ let current = null;
 let pending = false;
 let lastClueId = null;
 let lastRoomCode = null;
+const dialog = $("confirmation");
+$("cancelAction").onclick = () => dialog.close();
+
+function askConfirmation(title, detail, label, action, data = {}) {
+    setText("confirmTitle", title);
+    setText("confirmDetail", detail);
+    setText("confirmAction", label);
+    $("confirmAction").classList.toggle("destructive", action !== "close_final_stage");
+    $("confirmAction").onclick = () => {
+        dialog.close();
+        send(action, data);
+    };
+    dialog.showModal();
+}
+
 function showPage(page) { ["home", "lobby", "game", "final", "results"].forEach(id => show(id, id === page)); }
-function renderList(id, lines) { $(id).replaceChildren(...lines.map(text => { const li = document.createElement("li"); li.textContent = text; return li; })); }
 function sortedPlayers(s) { return [...s.players].sort((a, b) => b.score - a.score); }
-function scores(id, s) { renderList(id, sortedPlayers(s).map(p => `${p.name}: ${p.score} points${p.id === s.me ? " (you)" : ""}`)); }
+function renderPlayers(id, s) {
+    const lobby = s.phase === "lobby", finished = s.phase === "finished";
+    const players = lobby ? s.players : sortedPlayers(s);
+    $(id).replaceChildren(...players.map(player => {
+        const row = document.createElement("li");
+        const label = document.createElement("span");
+        label.textContent = lobby ? player.name : `${player.name}: ${player.score} points`;
+        if (!finished && !player.online) label.textContent += " (offline)";
+        if (!finished && !lobby && player.id === s.me) label.textContent += " (you)";
+        row.append(label);
+        if (s.host && !finished) {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "remove-player";
+            remove.title = `Remove ${player.name}`;
+            remove.setAttribute("aria-label", remove.title);
+            remove.innerHTML = `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24"
+                fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/>
+            </svg>`;
+            remove.onclick = () => {
+                const detail = lobby ? "They can rejoin with the room code until the game starts."
+                    : players.length === 1 ? "Removing the last player will close the room."
+                    : "They’ll lose their score and won’t be able to rejoin this game.";
+                askConfirmation(`Remove ${player.name}?`, detail, "Remove", "remove_player", { playerId: player.id });
+            };
+            row.append(remove);
+        }
+        return row;
+    }));
+}
 function message(text = "") { setText("message", text); }
 async function run(callback, form) {
     if (pending) return;
@@ -263,7 +103,13 @@ async function run(callback, form) {
 }
 const send = (action, data) => run(() => transport.send(action, data));
 function render(s) {
+    // A live update can change the consequences while someone is deciding.
+    if (dialog.open && (!s || s.phase !== current.phase || s.players.length !== current.players.length)) {
+        dialog.close();
+    }
     current = s;
+    updateConnection();
+    document.querySelector("main").inert = !!s && !s.hostOnline && s.phase !== "finished";
     show("leave", !!s && !["finished", "cancelled"].includes(s.phase));
     if (!s || s.phase === "cancelled") {
         showPage("home");
@@ -273,9 +119,11 @@ function render(s) {
     if (lastRoomCode !== s.code) { ["answerForm", "wagerForm", "finalAnswerForm"].forEach(id => $(id).reset()); lastRoomCode = s.code; lastClueId = null; }
     const role = s.host ? `Host: ${s.hostName}` : `Player: ${playerName(s, s.me)}`;
     if (s.phase === "lobby") {
-        showPage("lobby"); setText("gameCode", s.code); setText("lobbyRole", role);
-        renderList("playerList", s.players.map(p => p.name));
-        show("startGame", s.host); $("startGame").disabled = !s.players.length;
+        showPage("lobby");
+        setText("lobbyTitle", `${s.hostName}'s Room`);
+        setText("gameCode", s.code); setText("lobbyRole", role);
+        renderPlayers("playerList", s);
+        show("startGame", s.host); $("startGame").disabled = !s.players.some(p => p.online);
         setText("lobbyHint", s.host ? "Share the room code with your players." : "Waiting for the host to start the game.");
     } else if (["board", "buzzing", "answering", "reveal"].includes(s.phase)) {
         showPage("game"); setText("gameRole", `${role} | Room ${s.code}`);
@@ -301,7 +149,7 @@ function renderGame(s) {
             button.addEventListener("click", () => send("select_clue", { clueId: clue.id })); cell.append(button);
         });
     }
-    scores("scoreboard", s);
+    renderPlayers("scoreboard", s);
     const allUsed = s.board.every(c => c.clues.every(q => q.used));
     setText("gameStatus", s.phase === "board" ? (allUsed ? "All clues completed. Ready for Final Round." : `${playerName(s, s.chooser)} chooses the next clue (host may also select).`) : "Question in progress.");
     show("startFinal", s.host && s.phase === "board");
@@ -347,17 +195,17 @@ function renderFinal(s) {
         });
         show("finishGame", f.entries.every(e => e.correct !== null));
     }
-    scores("finalScoreboard", s);
+    renderPlayers("finalScoreboard", s);
 }
 function renderResults(s) {
     const ranked = sortedPlayers(s), best = ranked[0]?.score;
     const winners = ranked.filter(p => p.score === best).map(p => p.name);
     setText("winner", winners.length > 1 ? `Tie: ${winners.join(", ")}` : `Winner: ${winners[0] || "None"}`);
-    renderList("finalRanking", ranked.map(p => `${p.name}: ${p.score} points`));
+    renderPlayers("finalRanking", s);
 }
 function bindForm(id, callback) { $(id).addEventListener("submit", e => { e.preventDefault(); const form = e.currentTarget; const data = Object.fromEntries(new FormData(form)); run(() => callback(data), form); }); }
-bindForm("createForm", data => transport.create(data.name));
-bindForm("joinForm", data => transport.join(data.code, data.name));
+bindForm("createForm", data => transport.send("create", { name: data.name }));
+bindForm("joinForm", data => transport.send("join", { code: data.code.trim(), name: data.name }));
 bindForm("answerForm", data => transport.send("submit_answer", { answer: data.answer }));
 bindForm("wagerForm", data => transport.send("submit_wager", { wager: Number(data.wager) }));
 bindForm("finalAnswerForm", data => transport.send("submit_final_answer", { answer: data.answer }));
@@ -368,10 +216,51 @@ $("wrongButton").onclick = () => send("judge_answer", { correct: false });
 $("skipButton").onclick = () => send("end_clue");
 $("nextClue").onclick = () => send("next_clue");
 $("startFinal").onclick = () => send("start_final");
-$("closeFinalStage").onclick = () => { if (confirm("Close submissions for this stage?")) send("close_final_stage"); };
+$("closeFinalStage").onclick = () => {
+    const stage = current.phase;
+    const wagering = stage === "final_wager";
+    askConfirmation(
+        wagering ? "Close wagers?" : "Close answers?",
+        wagering ? "Players who haven’t submitted a wager will wager zero points."
+            : "Missing answers will count as incorrect. Those players will lose their wagers.",
+        wagering ? "Close wagers" : "Close answers", "close_final_stage", { stage }
+    );
+};
 $("finishGame").onclick = () => send("finish_game");
-function returnHome() { if (current && !["lobby", "finished", "cancelled"].includes(current.phase) && !confirm("Leave this game? The local demo does not support rejoining after a game starts.")) return; run(() => transport.leave()); }
+function returnHome() {
+    if (current.phase === "finished" || (!current.host && current.phase === "lobby")) {
+        send("leave");
+    } else if (current.host) {
+        askConfirmation("Close this room?", "Everyone will return home and the room code will stop working.",
+            "Close room", "leave");
+    } else {
+        askConfirmation("Leave this game?", "You’ll lose your score and won’t be able to rejoin this game.",
+            "Leave game", "leave");
+    }
+}
 $("leave").onclick = returnHome;
 $("playAgain").onclick = returnHome;
-transport.subscribe(render);
-transport.restore();
+
+socket.on("state", render);
+socket.on("ended", clearSession);
+socket.on("disconnect", () => {
+    dialog.close();
+    ready = false;
+    updateConnection();
+});
+socket.on("connect_error", updateConnection);
+socket.on("connect", async () => {
+    const token = sessionStorage.getItem(sessionKey);
+    if (token) {
+        try {
+            const result = await command("resume", { token });
+            if (result.error) clearSession(result.error);
+        } catch (error) {
+            message(error.message);
+            return;
+        }
+    }
+    ready = true;
+    updateConnection();
+});
+socket.connect();
