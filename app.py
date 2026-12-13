@@ -1,4 +1,3 @@
-"""Flask entry point for the live quiz. Run with python app.py."""
 import os
 import secrets
 from threading import Lock
@@ -18,7 +17,7 @@ def register(action, data, online):
         require(isinstance(token, str) and token.isascii(), "Invalid session.")
         member = db.session.scalar(db.select(Member).filter_by(token_hash=token_hash(token)))
         require(member and member.room.phase != "cancelled", "This session has ended.")
-        if member.room.phase == "finished":  # Sessions saved by the old results screen.
+        if member.room.phase == "finished":
             return_to_lobby(member.room)
         return member, token
 
@@ -47,7 +46,6 @@ def register(action, data, online):
         room = db.session.get(Room, code)
         require(room and room.phase not in ("cancelled", "finished"), "Room not found or closed.")
         existing = next((m for m in room.members if m.name.casefold() == name.casefold()), None)
-        # An authenticated player or host can recover their own disconnected seat.
         if login and existing and existing.account and existing.account.user_id == login.user_id:
             require(existing.id not in online, "You are already connected to this room.")
             existing.token_hash = token_hash(token)
@@ -57,7 +55,6 @@ def register(action, data, online):
             seat = room.members[-1].seat + 1
         else:
             require(not existing.is_host and existing.id not in online, "That name is already in use.")
-            # Reuse the offline lobby seat, but invalidate the previous tab's token.
             seat = existing.seat
             room.members.remove(existing)
 
@@ -74,22 +71,25 @@ class LoginExpired(RuleError):
 
 def create_app(config=None):
     app = Flask(__name__)
-    app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///quiz.db"
+    app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL", "").strip() or "sqlite:///quiz.db"
     if config:
         app.config.update(config)
+    uri = app.config["SQLALCHEMY_DATABASE_URI"]
+    if uri.startswith(("postgres://", "postgresql://")):
+        uri = "postgresql+psycopg2://" + uri.split("://", 1)[1]
+        app.config["SQLALCHEMY_DATABASE_URI"] = uri
+    if uri.startswith("postgresql+psycopg2://"):
+        app.config.setdefault("SQLALCHEMY_ENGINE_OPTIONS", {}).setdefault("pool_pre_ping", True)
     db.init_app(app)
     app.register_blueprint(accounts)
     with app.app_context():
         db.create_all()
-        # Games started before random boards used the original five categories.
         previous = db.select(Room).where(Room.phase.not_in(("lobby", "cancelled")), ~Room.board.has())
         for room in db.session.scalars(previous):
             room.board = make_board(legacy=True)
         db.session.commit()
 
     socket = SocketIO(app, async_mode="threading", max_http_buffer_size=16384)
-    # Only live connection IDs are transient. Serialize reads, changes and broadcasts
-    # in this single server process so competing buzzes cannot both win.
     lock = Lock()
     connections = {}
 

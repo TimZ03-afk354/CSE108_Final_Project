@@ -1,4 +1,3 @@
-"""Optional accounts. Game seats use separate reconnect tokens."""
 import hashlib
 import secrets
 import time

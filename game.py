@@ -1,4 +1,3 @@
-"""Quiz rules and the public view of a room for each participant."""
 import json
 import random
 from pathlib import Path
@@ -36,12 +35,10 @@ BANK = load_bank()
 
 
 def make_board(*, legacy=False):
-    """Save the selected questions themselves so later edits can't change a game."""
     categories = BANK["board"][:COLUMNS] if legacy else random.sample(BANK["board"], COLUMNS)
     clues = {}
     for col, category in enumerate(categories):
         pool = category["clues"]
-        # The bank lists easier questions first. Keep that order after sampling.
         indices = range(ROWS) if legacy else sorted(random.sample(range(len(pool)), ROWS))
         for row, index in enumerate(indices):
             question, answer = pool[index]
@@ -87,7 +84,6 @@ def advance_final(room):
 
 
 def return_to_lobby(room):
-    # Freeze the standings before the roster can change or scores reset.
     players = sorted(room.players, key=lambda p: p.score, reverse=True)
     room.last_result = GameResult(standings=[dict(name=p.name, score=p.score) for p in players])
     for player in players:
@@ -117,7 +113,6 @@ def leave(room, member):
     advance_final(room)
 
 
-# Phases and privileges are checked before any score or room changes.
 ACTIONS = {
     "start_game": ("lobby",),
     "select_clue": ("board",),
@@ -213,7 +208,6 @@ def apply_action(room, actor, action, data, online):
         player.correct = data["correct"]
     elif action == "finish_game":
         if room.phase == "lobby":
-            # A retry should send the saved standings without scoring wagers again.
             require(room.last_result is not None, "There are no results yet.")
             return
         require(all(p.correct is not None for p in room.finalists), "Judge all answers first.")
