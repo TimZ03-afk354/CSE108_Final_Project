@@ -49,6 +49,7 @@ h3 { font-size: 1.35rem; letter-spacing: -.035em; }
 .header-actions { display: flex; align-items: center; gap: 14px; }
 #connection { font-size: .76rem; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 #connection::before { content: ""; flex: 0 0 7px; height: 7px; border-radius: 50%; background: #9b8c50; }
+#connection.online::before { background: var(--good); }
 #message { max-width: 1156px; margin: 0 auto 12px; padding: 10px 16px; border: 1px solid #e4b9c4; border-radius: 10px; color: #842d43; background: #fff0f2; font-size: .9rem; }
 #message:empty { display: none; }
 main { flex: 1; width: min(100%, 1220px); margin: 0 auto; padding: 44px 32px 56px; }
@@ -77,8 +78,9 @@ main { flex: 1; width: min(100%, 1220px); margin: 0 auto; padding: 44px 32px 56p
 .option-card button { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
 #joinForm button { color: var(--primary-dark); background: var(--lime); border-color: #cbdc79; }
 #joinForm button:hover { background: #d6ec74; }
-.demo-note { color: var(--muted); font-size: .8rem; margin: 18px 0 0; }
+.join-note { color: var(--muted); font-size: .8rem; margin: 18px 0 0; }
 .page-heading { margin: 4px 0 25px; }
+#lobbyTitle, #lobbyRole { overflow-wrap: anywhere; }
 .page-heading .eyebrow { margin-bottom: 10px; }
 .page-heading > p:last-child, .game-heading div > p:last-child { margin-top: 8px; color: var(--muted); font-size: .92rem; }
 .lobby-layout { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
@@ -92,7 +94,10 @@ main { flex: 1; width: min(100%, 1220px); margin: 0 auto; padding: 44px 32px 56p
 #playerList, #scoreboard, #finalScoreboard, #finalRanking { list-style: none; margin: 15px 0 0; padding: 0; display: grid; gap: 8px; }
 #playerList:empty::before { content: "Waiting for players to join…"; color: var(--muted); font-size: .9rem; padding: 15px 0; }
 #playerList li, #scoreboard li, #finalScoreboard li, #finalRanking li { background: #f2f1ed; border-radius: 9px; padding: 13px 11px; font-weight: 650; font-size: .9rem; overflow-wrap: anywhere; }
-#playerList li::before { content: ""; display: inline-block; background: #708c42; width: 8px; height: 8px; border-radius: 50%; margin-right: 11px; }
+#playerList li { display: flex; align-items: center; gap: 11px; }
+#playerList li::before { content: ""; flex: 0 0 8px; background: #708c42; height: 8px; border-radius: 50%; }
+button.remove-player { display: grid; place-items: center; margin-left: auto; padding: 0; flex: 0 0 40px; min-height: 40px; color: var(--bad); border-color: #e4b9c4; background: var(--white); }
+button.remove-player:hover { background: #fff0f2; }
 .game-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
 #gameStatus { font-size: .88rem; padding: 11px 15px; border: 1px solid #dadbea; background: #ebebf5; color: #41467f; border-radius: 10px; margin-bottom: 19px; }
 .game-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(215px, 255px); align-items: start; gap: 20px; }
@@ -111,6 +116,8 @@ main { flex: 1; width: min(100%, 1220px); margin: 0 auto; padding: 44px 32px 56p
 .score-card h3 { margin-top: 5px; }
 #scoreboard, #finalScoreboard, #finalRanking { counter-reset: rank; }
 #scoreboard li, #finalScoreboard li, #finalRanking li { counter-increment: rank; display: flex; align-items: center; gap: 9px; }
+#scoreboard li, #finalScoreboard li { flex-wrap: wrap; }
+#scoreboard li span, #finalScoreboard li span { flex: 1 1 85px; }
 #scoreboard li::before, #finalScoreboard li::before, #finalRanking li::before { content: counter(rank, decimal-leading-zero); font-size: .7rem; font-weight: 800; color: var(--muted); min-width: 21px; }
 #scoreboard li:first-child, #finalScoreboard li:first-child, #finalRanking li:first-child { background: #edf3d7; }
 .question-card { background: var(--white); border: 1px solid var(--line); border-top: 5px solid var(--primary); border-radius: var(--radius); padding: 25px; min-width: 0; }
@@ -124,6 +131,26 @@ main { flex: 1; width: min(100%, 1220px); margin: 0 auto; padding: 44px 32px 56p
 #hostControls, #finalHost { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px; }
 #hostAnswer, #submittedAnswer, #finalCorrect, #finalOwnSubmission { overflow-wrap: anywhere; font-size: .9rem; margin: 8px 0; }
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+body:has(#confirmation[open]) { overflow: hidden; }
+#confirmation { width: min(420px, calc(100% - 32px)); color: var(--ink); box-shadow: 0 20px 64px #13153640; }
+#confirmation::backdrop { background: #171a3a99; backdrop-filter: blur(3px); }
+@media (prefers-reduced-motion: no-preference) {
+    #confirmation[open] { animation: popup-in 220ms cubic-bezier(.2, .9, .3, 1.16); }
+    #confirmation[open]::backdrop { animation: backdrop-in 160ms ease-out; }
+}
+@keyframes popup-in {
+    from { opacity: 0; transform: translateY(12px) scale(.94); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes backdrop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+#confirmTitle { font-size: 1.65rem; line-height: 1.15; letter-spacing: -.04em; overflow-wrap: anywhere; }
+#confirmDetail { margin-top: 10px; color: var(--muted); font-size: .95rem; }
+#confirmation .button-row { justify-content: flex-end; margin-top: 24px; gap: 10px; }
+#confirmAction.destructive { background: var(--bad); }
+#confirmAction.destructive:hover { background: #802138; }
 #correctButton, #finalJudgments button:first-of-type { background: var(--good); }
 #wrongButton, #finalJudgments button:nth-of-type(2) { background: var(--bad); }
 #revealAnswer { background: #eef4da; padding: 14px; border-radius: 10px; margin: 12px 0; font-weight: 700; overflow-wrap: anywhere; }
@@ -131,11 +158,9 @@ main { flex: 1; width: min(100%, 1220px); margin: 0 auto; padding: 44px 32px 56p
 #finalJudgments section { border: 1px solid var(--line); padding: 14px; border-radius: 10px; }
 #finalJudgments section p { margin-bottom: 10px; overflow-wrap: anywhere; }
 #finalJudgments button { margin: 0 8px 4px 0; }
-.results-card { max-width: 580px; margin: auto; text-align: center; padding: 30px; }
-.winner-icon { width: 64px; height: 64px; display: grid; place-items: center; margin: 0 auto 14px; background: var(--lime); color: var(--primary-dark); font-size: 2.6rem; border-radius: 19px; transform: rotate(-8deg); }
-#winner { margin: 8px 0 23px; font-size: clamp(1.7rem,4vw,2.8rem); font-weight: 850; letter-spacing: -.05em; overflow-wrap: anywhere; }
-#finalRanking { text-align: left; }
-#playAgain { margin-top: 22px; }
+.results-card { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; align-items: center; margin-bottom: 20px; border-top: 5px solid var(--lime); }
+#winner { margin-top: 8px; font-size: clamp(1.7rem,4vw,2.8rem); font-weight: 850; letter-spacing: -.05em; overflow-wrap: anywhere; }
+#finalRanking { margin: 0; max-height: 180px; overflow-y: auto; }
 footer { border-top: 1px solid var(--line); width: min(100%,1156px); margin: auto auto 0; padding: 18px 32px; display: flex; justify-content: space-between; color: var(--muted); font-size: .71rem; }
 footer span:first-child { letter-spacing: .1em; font-weight: 800; }
 @media(max-width: 900px) {
@@ -154,7 +179,7 @@ footer span:first-child { letter-spacing: .1em; font-weight: 800; }
     .hero-art { min-height: 170px; padding: 21px 36px; }
     .art-grid { max-width: 240px; }
     .art-grid span { aspect-ratio: 1.65; }
-    .home-options, .lobby-layout { grid-template-columns: 1fr; gap: 13px; }
+    .home-options, .lobby-layout, .results-card { grid-template-columns: 1fr; gap: 13px; }
     .panel, .question-card { padding: 19px; }
     .room-card { padding: 23px; }
     .game-heading { align-items: start; flex-direction: column; }
