@@ -22,7 +22,6 @@ async function command(action, data) {
     try {
         return await socket.timeout(8000).emitWithAck("command", { action, data });
     } catch {
-        // Ask for a fresh state instead of replaying an unconfirmed move.
         if (socket.connected) socket.disconnect().connect();
         throw new Error("Connection interrupted. Check the game before trying again.");
     }
@@ -160,7 +159,6 @@ for (const button of codeButtons) {
 async function copyRoomCode(code) {
     if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(code);
 
-    // Plain HTTP on a local network may not expose the Clipboard API.
     const copy = event => {
         event.clipboardData.setData("text/plain", code);
         event.preventDefault();
@@ -253,7 +251,6 @@ async function run(callback, form) {
 }
 const send = (action, data) => run(() => transport.send(action, data));
 function render(s) {
-    // A live update can change the consequences while someone is deciding.
     if (dialog.open && (!s || s.phase !== current.phase || s.players.length !== current.players.length)) {
         dialog.close();
     }
@@ -277,7 +274,6 @@ function render(s) {
     const role = s.host ? `Host: ${s.hostName}` : `Player: ${playerName(s, s.me)}`;
     if (s.phase === "lobby" || s.phase === "finished") {
         showPage("lobby");
-        // A server still running the previous version sends scores in "finished".
         const finished = s.phase === "finished";
         $("lobby").querySelector(".lobby-layout").hidden = finished;
         if (finished) {
