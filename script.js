@@ -60,7 +60,67 @@ function askConfirmation(title, detail, label, action, data = {}) {
     dialog.showModal();
 }
 
-function showPage(page) { ["home", "lobby", "game", "final"].forEach(id => show(id, id === page)); }
+function setCodeVisible(button, visible) {
+    button.setAttribute("aria-expanded", String(visible));
+    button.querySelector(".code-digits").textContent = visible ? current.code : "••••••";
+    button.title = visible ? "Hide room code" : "Show room code";
+    button.querySelector(".code-action").textContent = button.title;
+}
+const codeButtons = document.querySelectorAll(".code-toggle");
+for (const button of codeButtons) {
+    button.insertAdjacentHTML("beforeend", `<svg aria-hidden="true" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+        <circle cx="12" cy="12" r="3"/>
+        <path class="eye-slash" d="M3 3l18 18"/>
+    </svg>`);
+    setCodeVisible(button, false);
+    button.onclick = () => setCodeVisible(button, button.getAttribute("aria-expanded") !== "true");
+}
+
+async function copyRoomCode(code) {
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(code);
+
+    // Plain HTTP on a local network may not expose the Clipboard API.
+    const copy = event => {
+        event.clipboardData.setData("text/plain", code);
+        event.preventDefault();
+    };
+    document.addEventListener("copy", copy, { once: true });
+    try {
+        if (!document.execCommand("copy")) throw new Error("Copy unavailable");
+    } finally {
+        document.removeEventListener("copy", copy);
+    }
+}
+
+for (const button of document.querySelectorAll(".copy-code")) {
+    button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+        <rect x="8" y="8" width="13" height="13" rx="2"/>
+        <path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/>
+    </svg>`;
+    const status = button.parentElement.querySelector(".copy-status");
+    let timeout;
+    button.onclick = async () => {
+        clearTimeout(timeout);
+        try {
+            await copyRoomCode(current.code);
+            status.textContent = "Copied!";
+        } catch {
+            status.textContent = "Copy failed";
+        }
+        timeout = setTimeout(() => { status.textContent = ""; }, 1800);
+    };
+}
+
+function showPage(page) {
+    if ($(page).hidden) {
+        codeButtons.forEach(button => setCodeVisible(button, false));
+        document.querySelectorAll(".copy-status").forEach(status => { status.textContent = ""; });
+    }
+    ["home", "lobby", "game", "final"].forEach(id => show(id, id === page));
+}
 function sortedPlayers(s) { return [...s.players].sort((a, b) => b.score - a.score); }
 function renderPlayers(id, s) {
     const lobby = s.phase === "lobby";
@@ -138,7 +198,7 @@ function render(s) {
             return;
         }
         setText("lobbyTitle", `${s.hostName}'s Room`);
-        setText("gameCode", s.code); setText("lobbyRole", role);
+        setText("lobbyRole", role);
         show("results", !!s.lastResults);
         if (s.lastResults) renderResults(s.lastResults);
         setText("startGame", s.lastResults ? "Start Next Game" : "Start Game");
@@ -146,7 +206,7 @@ function render(s) {
         show("startGame", s.host); $("startGame").disabled = !s.players.some(p => p.online);
         setText("lobbyHint", s.host ? "Share the room code with your players." : "Waiting for the host to start the game.");
     } else if (["board", "buzzing", "answering", "reveal"].includes(s.phase)) {
-        showPage("game"); setText("gameRole", `${role} | Room ${s.code}`);
+        showPage("game"); setText("gameRole", role);
         renderGame(s);
     } else if (s.phase.startsWith("final_")) { showPage("final"); renderFinal(s); }
 }
