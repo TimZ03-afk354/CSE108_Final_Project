@@ -3,3 +3,6 @@ __pycache__/
 instance/
 .DS_Store
 /Final Project.pdf
+.env
+.env.*
+!.env.example

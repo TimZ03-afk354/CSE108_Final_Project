@@ -74,9 +74,16 @@ class LoginExpired(RuleError):
 
 def create_app(config=None):
     app = Flask(__name__)
-    app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///quiz.db"
+    app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL", "").strip() or "sqlite:///quiz.db"
     if config:
         app.config.update(config)
+    # Use the installed PostgreSQL driver and preserve the provider's URL options.
+    uri = app.config["SQLALCHEMY_DATABASE_URI"]
+    if uri.startswith(("postgres://", "postgresql://")):
+        uri = "postgresql+psycopg2://" + uri.split("://", 1)[1]
+        app.config["SQLALCHEMY_DATABASE_URI"] = uri
+    if uri.startswith("postgresql+psycopg2://"):
+        app.config.setdefault("SQLALCHEMY_ENGINE_OPTIONS", {}).setdefault("pool_pre_ping", True)
     db.init_app(app)
     app.register_blueprint(accounts)
     with app.app_context():
