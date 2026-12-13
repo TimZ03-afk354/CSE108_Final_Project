@@ -117,7 +117,12 @@
                     <section id="questionPanel" class="question-card" hidden>
                         <h3 id="questionTitle">Question</h3>
                         <p id="question"></p>
-                        <p id="buzzStatus"></p>
+                        <p id="buzzStatus" role="status"></p>
+                        <div id="answerTimer" hidden>
+                            <span>Time left</span>
+                            <div class="timer-track" aria-hidden="true"><div id="timerFill"></div></div>
+                            <strong id="timerSeconds" role="timer" aria-label="Time left"></strong>
+                        </div>
                         <button id="buzzButton">Buzz In</button>
                         <form id="answerForm" hidden>
                             <label>Your answer <input name="answer" required maxlength="300" autocomplete="off"></label>
@@ -126,6 +131,7 @@
                         <div id="hostControls" hidden>
                             <p id="hostAnswer"></p>
                             <p id="submittedAnswer"></p>
+                            <button id="spokenAnswer" class="secondary" hidden>Stop timer for spoken answer</button>
                             <div class="button-row"><button id="correctButton">Correct</button><button id="wrongButton">Incorrect</button><button id="skipButton" class="secondary">End Question</button></div>
                         </div>
                         <p id="revealAnswer" hidden></p>

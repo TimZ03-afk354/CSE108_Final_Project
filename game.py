@@ -1,10 +1,22 @@
 import json
 import random
 from pathlib import Path
+from time import time_ns
 
-from models import GameBoard, GameResult
+from models import AnswerTimer, GameBoard, GameResult
 
 COLUMNS = ROWS = 5
+ANSWER_MS = 10_000
+
+
+def now_ms():
+    return time_ns() // 1_000_000
+
+
+def answer_time_left(room):
+    if room.phase == "answering" and room.answer_timer:
+        return max(0, room.answer_timer.deadline_ms - now_ms())
+    return None
 
 
 def load_bank():
@@ -64,11 +76,13 @@ def clean_text(value, label, limit):
 
 
 def reveal(room):
+    room.answer_timer = None
     room.used = [*room.used, room.active_clue]
     room.phase = "reveal"
 
 
 def reopen_buzzers(room):
+    room.answer_timer = None
     room.buzzed_id = room.submitted_answer = None
     if all(p.id in room.attempted for p in room.players):
         reveal(room)
@@ -98,12 +112,14 @@ def return_to_lobby(room):
 
 def leave(room, member):
     if member.is_host:
+        room.answer_timer = None
         room.phase = "cancelled"
         return
     room.members.remove(member)
     if room.phase == "lobby":
         return
     if not room.players:
+        room.answer_timer = None
         room.phase = "cancelled"
         return
     if room.chooser_id == member.id:
@@ -118,6 +134,7 @@ ACTIONS = {
     "select_clue": ("board",),
     "buzz": ("buzzing",),
     "submit_answer": ("answering",),
+    "spoken_answer": ("answering",),
     "judge_answer": ("answering",),
     "end_clue": ("buzzing", "answering"),
     "next_clue": ("reveal",),
@@ -140,6 +157,9 @@ def apply_action(room, actor, action, data, online):
     else:
         require(actor.is_host, "Only the host can do that.")
 
+    if action in ("judge_answer", "spoken_answer"):
+        require(data.get("playerId", room.buzzed_id) == room.buzzed_id, "That turn has ended.")
+
     if action == "start_game":
         first = next((p for p in room.players if p.id in online), None)
         require(first, "At least one player must be connected.")
@@ -158,10 +178,16 @@ def apply_action(room, actor, action, data, online):
         room.buzzed_id = actor.id
         room.attempted = [*room.attempted, actor.id]
         room.phase = "answering"
+        room.answer_timer = AnswerTimer(deadline_ms=now_ms() + ANSWER_MS)
     elif action == "submit_answer":
         require(actor.id == room.buzzed_id and room.submitted_answer is None,
                 "You cannot submit now.")
         room.submitted_answer = clean_text(data.get("answer"), "response", 300)
+        room.answer_timer = None
+    elif action == "spoken_answer":
+        require(room.submitted_answer is None, "An answer was already submitted.")
+        room.submitted_answer = "(Spoken answer)"
+        room.answer_timer = None
     elif action == "judge_answer":
         correct = data.get("correct")
         require(type(correct) is bool, "Invalid judgment.")
