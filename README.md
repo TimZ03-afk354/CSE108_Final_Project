@@ -16,7 +16,7 @@ A real-time, Jeopardy-style quiz game. A host creates a room, players join with 
 - **Reconnecting:** a player who refreshes or loses connection rejoins the same seat. Game state is stored in the database, so it survives a server restart.
 - **Host controls:** remove a player, end a clue, close the room, and start another game from the same lobby.
 
-## Tech stack
+## Software stack
 
 - Python, Flask, Flask-SQLAlchemy
 - Flask-SocketIO (WebSockets, with `simple-websocket`)
