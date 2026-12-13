@@ -46,7 +46,9 @@ h3 { font-size: 1.35rem; letter-spacing: -.035em; }
 .brand h1 { font-size: 1.23rem; letter-spacing: -.065em; line-height: 1; }
 .brand h1 span { color: #575ea1; }
 .brand small { display: block; margin-top: 6px; color: var(--muted); font-size: .56rem; letter-spacing: .15em; font-weight: 750; }
-.header-actions { display: flex; align-items: center; gap: 14px; }
+.header-actions, #accountControls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+#accountName { color: var(--primary); overflow-wrap: anywhere; }
+input[readonly] { color: var(--primary); background: #f2f1ed; }
 #connection { font-size: .76rem; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 #connection::before { content: ""; flex: 0 0 7px; height: 7px; border-radius: 50%; background: #9b8c50; }
 #connection.online::before { background: var(--good); }
@@ -105,7 +107,8 @@ main { flex: 1; width: min(100%, 1220px); margin: 0 auto; padding: 44px 32px 56p
 #playerList:empty::before { content: "Waiting for players to join…"; color: var(--muted); font-size: .9rem; padding: 15px 0; }
 #playerList li, #scoreboard li, #finalScoreboard li, #finalRanking li { background: #f2f1ed; border-radius: 9px; padding: 13px 11px; font-weight: 650; font-size: .9rem; overflow-wrap: anywhere; }
 #playerList li { display: flex; align-items: center; gap: 11px; }
-#playerList li::before { content: ""; flex: 0 0 8px; background: #708c42; height: 8px; border-radius: 50%; }
+#playerList li:not(.disconnected)::before { content: ""; flex: 0 0 8px; background: #708c42; height: 8px; border-radius: 50%; }
+.disconnect-icon { width: 18px; height: 18px; margin-right: 6px; vertical-align: middle; color: var(--bad); }
 button.remove-player { display: grid; place-items: center; margin-left: auto; padding: 0; flex: 0 0 40px; min-height: 40px; color: var(--bad); border-color: #e4b9c4; background: var(--white); }
 button.remove-player:hover { background: #fff0f2; }
 .game-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
@@ -141,12 +144,19 @@ button.remove-player:hover { background: #fff0f2; }
 #hostControls, #finalHost { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px; }
 #hostAnswer, #submittedAnswer, #finalCorrect, #finalOwnSubmission { overflow-wrap: anywhere; font-size: .9rem; margin: 8px 0; }
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
-body:has(#confirmation[open]) { overflow: hidden; }
-#confirmation { width: min(420px, calc(100% - 32px)); color: var(--ink); box-shadow: 0 20px 64px #13153640; }
-#confirmation::backdrop { background: #171a3a99; backdrop-filter: blur(3px); }
+body:has(dialog[open]) { overflow: hidden; }
+dialog.panel { width: min(420px, calc(100% - 32px)); color: var(--ink); box-shadow: 0 20px 64px #13153640; }
+dialog::backdrop { background: #171a3a99; backdrop-filter: blur(3px); }
+.account-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+#accountTitle { font-size: 1.8rem; }
+#closeAccount { font-size: 1.5rem; padding: 0; width: 44px; }
+#switchAccount { width: 100%; margin-top: 10px; }
+#signupHint, #accountError { font-size: .85rem; color: var(--muted); }
+#accountError { color: var(--bad); }
+#accountError:empty { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-    #confirmation[open] { animation: popup-in 220ms cubic-bezier(.2, .9, .3, 1.16); }
-    #confirmation[open]::backdrop { animation: backdrop-in 160ms ease-out; }
+    dialog[open] { animation: popup-in 220ms cubic-bezier(.2, .9, .3, 1.16); }
+    dialog[open]::backdrop { animation: backdrop-in 160ms ease-out; }
 }
 @keyframes popup-in {
     from { opacity: 0; transform: translateY(12px) scale(.94); }

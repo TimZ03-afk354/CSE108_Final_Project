@@ -5,6 +5,25 @@ from flask_sqlalchemy import SQLAlchemy
 db = SQLAlchemy()
 
 
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(30), nullable=False)
+    username_key = db.Column(db.String(90), unique=True, nullable=False)
+    password_hash = db.Column(db.String(256), nullable=False)
+
+
+class LoginSession(db.Model):
+    token_hash = db.Column(db.String(64), primary_key=True)
+    user_id = db.Column(db.ForeignKey("user.id"), nullable=False)
+    user = db.relationship("User")
+    expires_at = db.Column(db.Integer, nullable=False, index=True)
+
+
+class AccountSeat(db.Model):
+    member_id = db.Column(db.ForeignKey("member.id"), primary_key=True)
+    user_id = db.Column(db.ForeignKey("user.id"), nullable=False)
+
+
 class Room(db.Model):
     code = db.Column(db.String(6), primary_key=True)
     phase = db.Column(db.String(20), nullable=False, default="lobby")
@@ -47,6 +66,7 @@ class Member(db.Model):
     id = db.Column(db.String(32), primary_key=True, default=lambda: uuid4().hex)
     room_code = db.Column(db.ForeignKey("room.code"), nullable=False, index=True)
     room = db.relationship("Room", back_populates="members")
+    account = db.relationship("AccountSeat", uselist=False, cascade="all, delete-orphan")
     seat = db.Column(db.Integer, nullable=False)
     name = db.Column(db.String(30), nullable=False)
     token_hash = db.Column(db.String(64), unique=True, nullable=False)

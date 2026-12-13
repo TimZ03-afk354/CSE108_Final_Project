@@ -1,5 +1,4 @@
 """Flask entry point for the live quiz. Run with python app.py."""
-import hashlib
 import os
 import secrets
 from threading import Lock
@@ -8,12 +7,9 @@ from flask import Flask, request, send_from_directory
 from flask_socketio import SocketIO
 from sqlalchemy.exc import SQLAlchemyError
 
+from accounts import accounts, find_login, token_hash
 from game import RuleError, apply_action, clean_text, leave, make_board, require, return_to_lobby, state_for
-from models import Member, Room, db
-
-
-def token_hash(token):
-    return hashlib.sha256(token.encode()).hexdigest()
+from models import AccountSeat, Member, Room, User, db
 
 
 def register(action, data, online):
@@ -26,7 +22,16 @@ def register(action, data, online):
             return_to_lobby(member.room)
         return member, token
 
-    name = clean_text(data.get("name"), "name", 30)
+    login = find_login(data.get("loginToken"))
+    if "loginToken" in data and not login:
+        raise LoginExpired("Your login expired. Log in again or play as a guest.")
+    if login:
+        name = login.user.username
+    else:
+        name = clean_text(data.get("name"), "name", 30)
+        reserved = db.session.scalar(db.select(User.id).filter_by(username_key=name.casefold()))
+        require(not reserved, "That name belongs to an account. Log in or choose another name.")
+    token = secrets.token_urlsafe(32)
     if action == "create":
         while True:
             code = str(100000 + secrets.randbelow(900000))
@@ -40,8 +45,14 @@ def register(action, data, online):
         require(isinstance(code, str) and len(code) == 6 and code.isdigit(),
                 "Enter a six-digit room code.")
         room = db.session.get(Room, code)
-        require(room and room.phase == "lobby", "Room not found or game already started.")
+        require(room and room.phase not in ("cancelled", "finished"), "Room not found or closed.")
         existing = next((m for m in room.members if m.name.casefold() == name.casefold()), None)
+        # An authenticated player or host can recover their own disconnected seat.
+        if login and existing and existing.account and existing.account.user_id == login.user_id:
+            require(existing.id not in online, "You are already connected to this room.")
+            existing.token_hash = token_hash(token)
+            return existing, token
+        require(room.phase == "lobby", "Room not found or game already started.")
         if existing is None:
             seat = room.members[-1].seat + 1
         else:
@@ -50,10 +61,15 @@ def register(action, data, online):
             seat = existing.seat
             room.members.remove(existing)
 
-    token = secrets.token_urlsafe(32)
     member = Member(name=name, seat=seat, token_hash=token_hash(token))
+    if login:
+        member.account = AccountSeat(user_id=login.user_id)
     room.members.append(member)
     return member, token
+
+
+class LoginExpired(RuleError):
+    pass
 
 
 def create_app(config=None):
@@ -62,6 +78,7 @@ def create_app(config=None):
     if config:
         app.config.update(config)
     db.init_app(app)
+    app.register_blueprint(accounts)
     with app.app_context():
         db.create_all()
         # Games started before random boards used the original five categories.
@@ -142,7 +159,7 @@ def create_app(config=None):
                 return {"ok": True}
             except RuleError as error:
                 db.session.rollback()
-                return {"error": str(error)}
+                return {"error": str(error), "loginExpired": isinstance(error, LoginExpired)}
             except SQLAlchemyError:
                 db.session.rollback()
                 app.logger.exception("Database error processing quiz command")
