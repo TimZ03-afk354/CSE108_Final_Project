@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from app import create_app
 from game import BANK
+from models import Member, Room, db
 
 
 class QuizTests(unittest.TestCase):
@@ -155,7 +156,10 @@ class QuizTests(unittest.TestCase):
         self.send(self.host, "next_clue")
         self.send(self.host, "start_final")
         self.send(self.host, "finish_game")
-        self.reject(self.host, "remove_player", playerId=self.bob_id)
+        self.send(self.host, "remove_player", playerId=self.bob_id)
+        lobby = self.state(self.host)
+        self.assertEqual(lobby["players"], [])
+        self.assertEqual(lobby["lastResults"], [{"name": "Bob", "score": -200}])
 
     def test_first_buzz_retries_and_scores(self):
         self.send(self.host, "start_game")
@@ -182,6 +186,7 @@ class QuizTests(unittest.TestCase):
         self.reject(self.bob, "select_clue", clueId="0-0")
 
     def test_private_wagers_and_scoring_once(self):
+        self.reject(self.host, "finish_game")
         self.send(self.host, "start_game")
         for player, clue in [(self.alice, "0-0"), (self.bob, "0-1")]:
             self.send(self.host, "select_clue", clueId=clue)
@@ -205,8 +210,68 @@ class QuizTests(unittest.TestCase):
         self.send(self.host, "judge_final", playerId=self.alice_id, correct=True)
         self.reject(self.host, "judge_final", playerId=self.alice_id, correct=False)
         self.send(self.host, "finish_game")
-        self.reject(self.host, "finish_game")
-        self.assertEqual([p["score"] for p in self.state(self.bob)["players"]], [400, 250])
+        self.reject(self.alice, "finish_game")
+        self.send(self.host, "finish_game")
+        results = [{"name": "Alice", "score": 400}, {"name": "Bob", "score": 250}]
+        for client in (self.host, self.alice, self.bob):
+            lobby = self.state(client)
+            self.assertEqual(lobby["phase"], "lobby")
+            self.assertEqual(lobby["code"], self.code)
+            self.assertEqual(lobby["lastResults"], results)
+            self.assertEqual([p["score"] for p in lobby["players"]], [0, 0])
+            self.assertEqual(lobby["board"], [])
+            self.assertIsNone(lobby["final"])
+
+        self.send(self.client(), "join", name="New", code=self.code)
+        self.assertEqual(self.state(self.alice)["lastResults"], results)
+        self.send(self.host, "start_game")
+        board = self.state(self.bob)
+        self.assertIsNone(board["lastResults"])
+        self.assertEqual(len(board["players"]), 3)
+        self.send(self.alice, "select_clue", clueId="0-0")
+        self.send(self.alice, "buzz")
+        self.send(self.host, "judge_answer", correct=True)
+        self.send(self.host, "next_clue")
+        self.send(self.host, "start_final")
+        self.send(self.alice, "submit_wager", wager=50)
+        self.send(self.alice, "submit_final_answer", answer="New answer")
+        self.send(self.host, "judge_final", playerId=self.alice_id, correct=False)
+        self.send(self.host, "finish_game")
+        self.assertEqual(self.state(self.bob)["lastResults"][0], {"name": "Alice", "score": 150})
+
+    def test_resume_game_finished_by_previous_server(self):
+        self.send(self.host, "start_game")
+        self.host.disconnect()
+        self.alice.disconnect()
+        self.bob.disconnect()
+        with self.app.app_context():
+            room = db.session.get(Room, self.code)
+            room.phase = "finished"
+            alice = db.session.get(Member, self.alice_id)
+            alice.score, alice.wager, alice.correct = 350, 150, True
+            db.session.commit()
+
+        self.start_server()
+        host, player = self.client(), self.client()
+        self.send(player, "resume", token=self.alice_token)
+        self.send(host, "resume", token=self.host_token)
+        for client in (host, player):
+            state = self.state(client)
+            self.assertEqual(state["phase"], "lobby")
+            self.assertEqual(state["lastResults"][0], {"name": "Alice", "score": 350})
+        self.send(host, "start_game")
+        self.assertEqual(self.state(player)["phase"], "board")
+
+    def test_host_can_close_room_after_results(self):
+        self.send(self.host, "start_game")
+        self.send(self.host, "start_final")
+        self.send(self.host, "finish_game")
+        self.send(self.host, "leave")
+        for player in (self.alice, self.bob):
+            self.assertEqual(player.get_received()[-1]["name"], "ended")
+        self.reject(self.client(), "join", code=self.code, name="New")
+        self.reject(self.client(), "resume", token=self.alice_token)
+        self.reject(self.client(), "resume", token=self.host_token)
 
     def test_reconnect_after_restart_and_host_exit(self):
         self.send(self.host, "start_game")
@@ -241,4 +306,4 @@ class QuizTests(unittest.TestCase):
         self.send(self.host, "next_clue")
         self.send(self.host, "start_final")
         self.send(self.host, "finish_game")
-        self.assertEqual(self.state(self.bob)["phase"], "finished")
+        self.assertEqual(self.state(self.bob)["phase"], "lobby")

@@ -15,6 +15,7 @@ class Room(db.Model):
     buzzed_id = db.Column(db.String(32))
     submitted_answer = db.Column(db.String(300))
     board = db.relationship("GameBoard", uselist=False, cascade="all, delete-orphan")
+    last_result = db.relationship("GameResult", uselist=False, cascade="all, delete-orphan")
     members = db.relationship("Member", back_populates="room", order_by="Member.seat",
                               cascade="all, delete-orphan")
 
@@ -35,6 +36,11 @@ class GameBoard(db.Model):
     room_code = db.Column(db.ForeignKey("room.code"), primary_key=True)
     clues = db.Column(db.JSON, nullable=False)
     final_clue = db.Column(db.JSON, nullable=False)
+
+
+class GameResult(db.Model):
+    room_code = db.Column(db.ForeignKey("room.code"), primary_key=True)
+    standings = db.Column(db.JSON, nullable=False)
 
 
 class Member(db.Model):

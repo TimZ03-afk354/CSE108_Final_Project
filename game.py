@@ -3,7 +3,7 @@ import json
 import random
 from pathlib import Path
 
-from models import GameBoard
+from models import GameBoard, GameResult
 
 COLUMNS = ROWS = 5
 
@@ -86,9 +86,21 @@ def advance_final(room):
         room.phase = "final_judge"
 
 
+def return_to_lobby(room):
+    # Freeze the standings before the roster can change or scores reset.
+    players = sorted(room.players, key=lambda p: p.score, reverse=True)
+    room.last_result = GameResult(standings=[dict(name=p.name, score=p.score) for p in players])
+    for player in players:
+        player.score = 0
+        player.wager = player.final_answer = player.correct = None
+    room.board = None
+    room.chooser_id = room.active_clue = room.buzzed_id = room.submitted_answer = None
+    room.used = []
+    room.attempted = []
+    room.phase = "lobby"
+
+
 def leave(room, member):
-    if room.phase == "finished":
-        return  # Keep the final rankings intact.
     if member.is_host:
         room.phase = "cancelled"
         return
@@ -119,7 +131,7 @@ ACTIONS = {
     "submit_final_answer": ("final_answer",),
     "close_final_stage": ("final_wager", "final_answer"),
     "judge_final": ("final_judge",),
-    "finish_game": ("final_judge",),
+    "finish_game": ("final_judge", "lobby"),
 }
 PLAYER_ACTIONS = {"buzz", "submit_answer", "submit_wager", "submit_final_answer"}
 
@@ -136,6 +148,7 @@ def apply_action(room, actor, action, data, online):
     if action == "start_game":
         first = next((p for p in room.players if p.id in online), None)
         require(first, "At least one player must be connected.")
+        room.last_result = None
         room.board = make_board()
         room.chooser_id = first.id
         room.phase = "board"
@@ -199,16 +212,20 @@ def apply_action(room, actor, action, data, online):
                 "Invalid or duplicate judgment.")
         player.correct = data["correct"]
     elif action == "finish_game":
+        if room.phase == "lobby":
+            # A retry should send the saved standings without scoring wagers again.
+            require(room.last_result is not None, "There are no results yet.")
+            return
         require(all(p.correct is not None for p in room.finalists), "Judge all answers first.")
         for player in room.finalists:
             player.score += player.wager if player.correct else -player.wager
-        room.phase = "finished"
+        return_to_lobby(room)
 
 
 def final_view(room, viewer):
-    if not room.phase.startswith("final_") and room.phase != "finished":
+    if not room.phase.startswith("final_"):
         return None
-    review = room.phase == "finished" or (viewer.is_host and room.phase == "final_judge")
+    review = viewer.is_host and room.phase == "final_judge"
     entries = []
     for player in room.finalists:
         visible = review or viewer == player
@@ -245,4 +262,5 @@ def state_for(room, viewer, online):
         answerSubmitted=room.submitted_answer is not None,
         submittedAnswer=room.submitted_answer if viewer.is_host else None,
         final=final_view(room, viewer),
+        lastResults=room.last_result.standings if room.phase == "lobby" and room.last_result else None,
     )

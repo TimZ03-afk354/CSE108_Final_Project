@@ -23,7 +23,7 @@ To play on multiple devices on the same trusted network, start the server with `
 2. Start the game as host. The host or the designated player selects a clue.
 3. Buzz in as a player. The host can judge a typed or spoken response. A wrong answer deducts points and gives the other players a chance. The host can also end a question.
 4. Return to the board and start the final round. Players with positive scores submit wagers, then answers. The host can close either stage early. Missing wagers count as zero and missing answers count as incorrect.
-5. Judge the final answers and select **Show Results**.
+5. Judge the final answers and select **Show Results**. Everyone automatically returns to the same lobby, where the winner and final scores stay visible until the host selects **Start Next Game**. The room code stays the same and each new game starts with a fresh board and zero scores.
 
 ## Adding questions
 

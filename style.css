@@ -158,11 +158,9 @@ body:has(#confirmation[open]) { overflow: hidden; }
 #finalJudgments section { border: 1px solid var(--line); padding: 14px; border-radius: 10px; }
 #finalJudgments section p { margin-bottom: 10px; overflow-wrap: anywhere; }
 #finalJudgments button { margin: 0 8px 4px 0; }
-.results-card { max-width: 580px; margin: auto; text-align: center; padding: 30px; }
-.winner-icon { width: 64px; height: 64px; display: grid; place-items: center; margin: 0 auto 14px; background: var(--lime); color: var(--primary-dark); font-size: 2.6rem; border-radius: 19px; transform: rotate(-8deg); }
-#winner { margin: 8px 0 23px; font-size: clamp(1.7rem,4vw,2.8rem); font-weight: 850; letter-spacing: -.05em; overflow-wrap: anywhere; }
-#finalRanking { text-align: left; }
-#playAgain { margin-top: 22px; }
+.results-card { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; align-items: center; margin-bottom: 20px; border-top: 5px solid var(--lime); }
+#winner { margin-top: 8px; font-size: clamp(1.7rem,4vw,2.8rem); font-weight: 850; letter-spacing: -.05em; overflow-wrap: anywhere; }
+#finalRanking { margin: 0; max-height: 180px; overflow-y: auto; }
 footer { border-top: 1px solid var(--line); width: min(100%,1156px); margin: auto auto 0; padding: 18px 32px; display: flex; justify-content: space-between; color: var(--muted); font-size: .71rem; }
 footer span:first-child { letter-spacing: .1em; font-weight: 800; }
 @media(max-width: 900px) {
@@ -181,7 +179,7 @@ footer span:first-child { letter-spacing: .1em; font-weight: 800; }
     .hero-art { min-height: 170px; padding: 21px 36px; }
     .art-grid { max-width: 240px; }
     .art-grid span { aspect-ratio: 1.65; }
-    .home-options, .lobby-layout { grid-template-columns: 1fr; gap: 13px; }
+    .home-options, .lobby-layout, .results-card { grid-template-columns: 1fr; gap: 13px; }
     .panel, .question-card { padding: 19px; }
     .room-card { padding: 23px; }
     .game-heading { align-items: start; flex-direction: column; }

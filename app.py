@@ -8,7 +8,7 @@ from flask import Flask, request, send_from_directory
 from flask_socketio import SocketIO
 from sqlalchemy.exc import SQLAlchemyError
 
-from game import RuleError, apply_action, clean_text, leave, make_board, require, state_for
+from game import RuleError, apply_action, clean_text, leave, make_board, require, return_to_lobby, state_for
 from models import Member, Room, db
 
 
@@ -22,6 +22,8 @@ def register(action, data, online):
         require(isinstance(token, str) and token.isascii(), "Invalid session.")
         member = db.session.scalar(db.select(Member).filter_by(token_hash=token_hash(token)))
         require(member and member.room.phase != "cancelled", "This session has ended.")
+        if member.room.phase == "finished":  # Sessions saved by the old results screen.
+            return_to_lobby(member.room)
         return member, token
 
     name = clean_text(data.get("name"), "name", 30)
@@ -119,7 +121,7 @@ def create_app(config=None):
                     reason = "You left in another tab."
                     if action == "remove_player":
                         require(member.is_host, "Only the host can remove players.")
-                        require(room.phase not in ("finished", "cancelled"), "This game has ended.")
+                        require(room.phase != "cancelled", "This game has ended.")
                         target = next((p for p in room.players if p.id == data.get("playerId")), None)
                         require(target, "That player is not in this room.")
                         reason = "The host removed you from the room."

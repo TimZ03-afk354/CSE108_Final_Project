@@ -5,7 +5,7 @@ const socket = io({ autoConnect: false });
 let ready = false;
 
 function updateConnection() {
-    const paused = current && !current.hostOnline && current.phase !== "finished";
+    const paused = current && !current.hostOnline;
     $("connection").classList.toggle("online", ready && !paused);
     setText("connection", !ready ? "Reconnecting…" : paused ? "Waiting for host to reconnect…" : "Connected");
 }
@@ -60,19 +60,19 @@ function askConfirmation(title, detail, label, action, data = {}) {
     dialog.showModal();
 }
 
-function showPage(page) { ["home", "lobby", "game", "final", "results"].forEach(id => show(id, id === page)); }
+function showPage(page) { ["home", "lobby", "game", "final"].forEach(id => show(id, id === page)); }
 function sortedPlayers(s) { return [...s.players].sort((a, b) => b.score - a.score); }
 function renderPlayers(id, s) {
-    const lobby = s.phase === "lobby", finished = s.phase === "finished";
+    const lobby = s.phase === "lobby";
     const players = lobby ? s.players : sortedPlayers(s);
     $(id).replaceChildren(...players.map(player => {
         const row = document.createElement("li");
         const label = document.createElement("span");
         label.textContent = lobby ? player.name : `${player.name}: ${player.score} points`;
-        if (!finished && !player.online) label.textContent += " (offline)";
-        if (!finished && !lobby && player.id === s.me) label.textContent += " (you)";
+        if (!player.online) label.textContent += " (offline)";
+        if (!lobby && player.id === s.me) label.textContent += " (you)";
         row.append(label);
-        if (s.host && !finished) {
+        if (s.host) {
             const remove = document.createElement("button");
             remove.type = "button";
             remove.className = "remove-player";
@@ -107,21 +107,41 @@ function render(s) {
     if (dialog.open && (!s || s.phase !== current.phase || s.players.length !== current.players.length)) {
         dialog.close();
     }
+    const enteringLobby = s?.phase === "lobby" && current?.phase !== "lobby";
     current = s;
     updateConnection();
-    document.querySelector("main").inert = !!s && !s.hostOnline && s.phase !== "finished";
-    show("leave", !!s && !["finished", "cancelled"].includes(s.phase));
+    document.querySelector("main").inert = !!s && !s.hostOnline;
+    show("leave", !!s && s.phase !== "cancelled");
     if (!s || s.phase === "cancelled") {
         showPage("home");
         if (s?.phase === "cancelled") message("The host closed this room.");
         return;
     }
-    if (lastRoomCode !== s.code) { ["answerForm", "wagerForm", "finalAnswerForm"].forEach(id => $(id).reset()); lastRoomCode = s.code; lastClueId = null; }
+    if (enteringLobby || lastRoomCode !== s.code) {
+        ["answerForm", "wagerForm", "finalAnswerForm"].forEach(id => $(id).reset());
+        lastRoomCode = s.code;
+        lastClueId = null;
+        message();
+    }
     const role = s.host ? `Host: ${s.hostName}` : `Player: ${playerName(s, s.me)}`;
-    if (s.phase === "lobby") {
+    if (s.phase === "lobby" || s.phase === "finished") {
         showPage("lobby");
+        // A server still running the previous version sends scores in "finished".
+        const finished = s.phase === "finished";
+        $("lobby").querySelector(".lobby-layout").hidden = finished;
+        if (finished) {
+            message();
+            setText("lobbyTitle", "Game Results");
+            setText("lobbyRole", role);
+            show("results", true);
+            renderResults(sortedPlayers(s));
+            return;
+        }
         setText("lobbyTitle", `${s.hostName}'s Room`);
         setText("gameCode", s.code); setText("lobbyRole", role);
+        show("results", !!s.lastResults);
+        if (s.lastResults) renderResults(s.lastResults);
+        setText("startGame", s.lastResults ? "Start Next Game" : "Start Game");
         renderPlayers("playerList", s);
         show("startGame", s.host); $("startGame").disabled = !s.players.some(p => p.online);
         setText("lobbyHint", s.host ? "Share the room code with your players." : "Waiting for the host to start the game.");
@@ -129,7 +149,6 @@ function render(s) {
         showPage("game"); setText("gameRole", `${role} | Room ${s.code}`);
         renderGame(s);
     } else if (s.phase.startsWith("final_")) { showPage("final"); renderFinal(s); }
-    else if (s.phase === "finished") { showPage("results"); renderResults(s); }
 }
 function renderGame(s) {
     const board = $("gameBoard"), head = board.tHead, body = board.tBodies[0];
@@ -197,11 +216,15 @@ function renderFinal(s) {
     }
     renderPlayers("finalScoreboard", s);
 }
-function renderResults(s) {
-    const ranked = sortedPlayers(s), best = ranked[0]?.score;
+function renderResults(ranked) {
+    const best = ranked[0]?.score;
     const winners = ranked.filter(p => p.score === best).map(p => p.name);
     setText("winner", winners.length > 1 ? `Tie: ${winners.join(", ")}` : `Winner: ${winners[0] || "None"}`);
-    renderPlayers("finalRanking", s);
+    $("finalRanking").replaceChildren(...ranked.map(player => {
+        const row = document.createElement("li");
+        row.textContent = `${player.name}: ${player.score} points`;
+        return row;
+    }));
 }
 function bindForm(id, callback) { $(id).addEventListener("submit", e => { e.preventDefault(); const form = e.currentTarget; const data = Object.fromEntries(new FormData(form)); run(() => callback(data), form); }); }
 bindForm("createForm", data => transport.send("create", { name: data.name }));
@@ -226,7 +249,12 @@ $("closeFinalStage").onclick = () => {
         wagering ? "Close wagers" : "Close answers", "close_final_stage", { stage }
     );
 };
-$("finishGame").onclick = () => send("finish_game");
+$("finishGame").onclick = async () => {
+    if (pending || current?.phase !== "final_judge") return;
+    $("finishGame").disabled = true;
+    try { await send("finish_game"); }
+    finally { $("finishGame").disabled = false; }
+};
 function returnHome() {
     if (current.phase === "finished" || (!current.host && current.phase === "lobby")) {
         send("leave");
@@ -239,7 +267,6 @@ function returnHome() {
     }
 }
 $("leave").onclick = returnHome;
-$("playAgain").onclick = returnHome;
 
 socket.on("state", render);
 socket.on("ended", clearSession);
