@@ -94,10 +94,10 @@ The tests cover accounts, the game rules, the buzzer, the answer timer, the fina
 
 | Member |  Work |
 |--------|--------|
-| Wumi Adeoti  | Deployment to Render,  README, Procfile, requirements and .gitignore, final testing, reviewing front/back end features |
+| Wumi Adeoti  | Deployment to Render,  README, Procfile, requirements and .gitignore, final testing, revising front/back end features |
 | Tim Zeng | Front end: page structure, complete game flow (lobby, board, buzzer, final round) and UI styling |
 | Edwin Yan | Back end: game logic and Socket.IO commands, login and accounts, PostgreSQL support, answer timer, room auto-return, show/copy room code button |
-| Connor Chang | Testing out game features and reporting bugs/ fixes |
+| Connor Chang | revising front/back end features, Testing out game features and reporting bugs/ fixes |
 
 ## Deploy to Render
 
