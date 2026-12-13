@@ -2,8 +2,8 @@
 
 A real-time, Jeopardy-style quiz game. A host creates a room, players join with a 6-digit code on their own devices, and the first player to buzz in gets to answer. Built for CSE 108 (Final Project) at UC Merced.
 
-**Team:** NAME 1, NAME 2, NAME 3, NAME 4
-**Live demo:** https://YOUR-APP.onrender.com
+**Team:** Wumi Adeoti, Edwin Yan, Connor Chang, Tim Zeng
+**Live demo:** https://cse108-final-project-gku9.onrender.com 
 
 ## Features
 
@@ -28,8 +28,8 @@ A real-time, Jeopardy-style quiz game. A host creates a room, players join with 
 Requires Python 3.10 or newer.
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/YOUR-REPO.git
-cd YOUR-REPO
+git clone https://github.com/TimZ03-afk354/CSE108_Final_Project.git
+cd CSE108_Final_Project
 
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
@@ -105,14 +105,6 @@ Use exactly **one** worker. Connected players are tracked in memory, so more wor
 
 The free tier sleeps when idle, so open the site a few minutes before the demo.
 
-## Team contributions
-
-| Member | Work |
-|--------|------|
-| NAME 1 | |
-| NAME 2 | |
-| NAME 3 | |
-| NAME 4 | |
 
 ## Known limitations
 
@@ -120,5 +112,4 @@ The free tier sleeps when idle, so open the site a few minutes before the demo.
 - The host judges answers by hand; there is no automatic answer checking.
 
 ## License
-
 Course project for educational use. The Socket.IO client is MIT licensed (see `socket.io.LICENSE`).
