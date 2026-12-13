@@ -1,6 +1,7 @@
 "use strict";
 
 const sessionKey = "quiz-session";
+const loginKey = "quiz-login";
 const socket = io({ autoConnect: false });
 let ready = false;
 
@@ -30,7 +31,12 @@ async function command(action, data) {
 const transport = {
     async send(action, data = {}) {
         if (!ready) throw new Error("Waiting for the server. Please try again shortly.");
+        if (action === "create" || action === "join") {
+            const token = sessionStorage.getItem(loginKey);
+            if (token) data.loginToken = token;
+        }
         const result = await command(action, data);
+        if (result.loginExpired) setAccount(null);
         if (result.error) throw new Error(result.error);
         if (result.token) sessionStorage.setItem(sessionKey, result.token);
         if (action === "leave") clearSession();
@@ -47,6 +53,79 @@ let lastClueId = null;
 let lastRoomCode = null;
 const dialog = $("confirmation");
 $("cancelAction").onclick = () => dialog.close();
+
+const accountDialog = $("accountDialog");
+const accountForm = $("accountForm");
+let signingUp = false;
+
+function setAccount(account) {
+    if (account) sessionStorage.setItem(loginKey, account.token);
+    else sessionStorage.removeItem(loginKey);
+    show("login", !account);
+    show("signup", !account);
+    show("accountName", !!account);
+    show("logout", !!account);
+    setText("accountName", account?.username || "");
+    setText("accountHint", account
+        ? "To reconnect on another device, log in and enter your room code."
+        : "Play as a guest or sign up to reserve your name and reconnect from another device.");
+    for (const id of ["createForm", "joinForm"]) {
+        const input = $(id).elements.namedItem("name");
+        input.readOnly = !!account;
+        input.defaultValue = input.value = account?.username || "";
+    }
+}
+
+async function accountRequest(action, credentials) {
+    const headers = {};
+    const token = sessionStorage.getItem(loginKey);
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (credentials) headers["Content-Type"] = "application/json";
+    const response = await fetch(`/api/${action}`, {
+        method: action === "account" ? "GET" : "POST",
+        headers, body: JSON.stringify(credentials)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Please try again.");
+    return result;
+}
+
+function openAccount(signup) {
+    signingUp = signup;
+    setText("accountTitle", signup ? "Create an account" : "Log in");
+    setText("accountSubmit", signup ? "Sign up" : "Log in");
+    setText("switchAccount", signup ? "Already registered? Log in" : "Create an account");
+    setText("accountError", "");
+    show("signupHint", signup);
+    accountForm.elements.password.autocomplete = signup ? "new-password" : "current-password";
+    accountForm.elements.password.value = "";
+    if (!accountDialog.open) accountDialog.showModal();
+    accountForm.elements.username.focus();
+}
+$("login").onclick = () => openAccount(false);
+$("signup").onclick = () => openAccount(true);
+$("switchAccount").onclick = () => openAccount(!signingUp);
+$("closeAccount").onclick = () => accountDialog.close();
+accountDialog.onclose = () => accountForm.reset();
+accountForm.onsubmit = async event => {
+    event.preventDefault();
+    const credentials = Object.fromEntries(new FormData(accountForm));
+    setText("accountError", "");
+    accountDialog.inert = true;
+    try {
+        setAccount(await accountRequest(signingUp ? "signup" : "login", credentials));
+        message();
+        accountDialog.close();
+    } catch (error) {
+        setText("accountError", error.message);
+    } finally {
+        accountDialog.inert = false;
+    }
+};
+$("logout").onclick = () => run(async () => {
+    await accountRequest("logout");
+    setAccount(null);
+});
 
 function askConfirmation(title, detail, label, action, data = {}) {
     setText("confirmTitle", title);
@@ -129,8 +208,19 @@ function renderPlayers(id, s) {
         const row = document.createElement("li");
         const label = document.createElement("span");
         label.textContent = lobby ? player.name : `${player.name}: ${player.score} points`;
-        if (!player.online) label.textContent += " (offline)";
         if (!lobby && player.id === s.me) label.textContent += " (you)";
+        if (!player.online) {
+            row.classList.add("disconnected");
+            label.insertAdjacentHTML("afterbegin", `<svg class="disconnect-icon" role="img"
+                aria-label="Disconnected" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round">
+                <title>Disconnected</title>
+                <g transform="rotate(45 12 12)" stroke-linejoin="round">
+                    <path d="M12 -1v4M7 8V7a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v1M6 8h12"/>
+                    <path d="M10 12v3m4-3v3M6 15h12M7 15v2a4 4 0 0 0 4 4h2a4 4 0 0 0 4-4v-2M12 21v4"/>
+                </g>
+            </svg>`);
+        }
         row.append(label);
         if (s.host) {
             const remove = document.createElement("button");
@@ -170,6 +260,7 @@ function render(s) {
     const enteringLobby = s?.phase === "lobby" && current?.phase !== "lobby";
     current = s;
     updateConnection();
+    show("accountControls", !s);
     document.querySelector("main").inert = !!s && !s.hostOnline;
     show("leave", !!s && s.phase !== "cancelled");
     if (!s || s.phase === "cancelled") {
@@ -350,4 +441,20 @@ socket.on("connect", async () => {
     ready = true;
     updateConnection();
 });
-socket.connect();
+async function start() {
+    const token = sessionStorage.getItem(loginKey);
+    if (token) {
+        $("home").inert = $("accountControls").inert = true;
+        try {
+            const account = await accountRequest("account");
+            setAccount({ ...account, token });
+        } catch (error) {
+            setAccount(null);
+            message(error.message);
+        } finally {
+            $("home").inert = $("accountControls").inert = false;
+        }
+    }
+    socket.connect();
+}
+start();

@@ -19,6 +19,12 @@
             </div>
             <div class="header-actions">
                 <p id="connection" role="status">Connecting…</p>
+                <div id="accountControls">
+                    <button id="login" class="secondary">Log in</button>
+                    <button id="signup">Sign up</button>
+                    <strong id="accountName" hidden></strong>
+                    <button id="logout" class="secondary" hidden>Log out</button>
+                </div>
                 <button id="leave" class="secondary" hidden>Return Home</button>
             </div>
         </div>
@@ -58,7 +64,7 @@
                     </form>
                 </article>
             </div>
-            <p class="join-note">Playing together? Open this site on each device and enter the host’s six-digit room code.</p>
+            <p class="join-note" id="accountHint">Play as a guest or sign up to reserve your name and reconnect from another device.</p>
         </section>
         <section id="lobby" hidden>
             <div class="page-heading"><p class="eyebrow">01 / GET READY</p><h2 id="lobbyTitle"></h2><p id="lobbyRole"></p></div>
@@ -164,6 +170,24 @@
             </div>
         </section>
     </main>
+    <dialog id="accountDialog" class="panel" aria-labelledby="accountTitle">
+        <div class="account-heading">
+            <h2 id="accountTitle">Log in</h2>
+            <button class="secondary" id="closeAccount" type="button" aria-label="Close">×</button>
+        </div>
+        <form id="accountForm" method="post">
+            <label>Username
+                <input name="username" autocomplete="username" required minlength="3" maxlength="30" autofocus>
+            </label>
+            <label>Password
+                <input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
+            </label>
+            <p id="signupHint" hidden>Use 3–30 letters, numbers, periods, underscores or hyphens for your username and at least 8 characters for your password.</p>
+            <p id="accountError" role="alert"></p>
+            <button id="accountSubmit">Log in</button>
+        </form>
+        <button type="button" id="switchAccount" class="secondary">Create an account</button>
+    </dialog>
     <dialog id="confirmation" class="panel" aria-labelledby="confirmTitle" aria-describedby="confirmDetail">
         <h2 id="confirmTitle"></h2>
         <p id="confirmDetail"></p>
