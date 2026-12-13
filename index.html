@@ -72,8 +72,14 @@
             <div class="lobby-layout">
                 <article class="room-card">
                     <p class="eyebrow">YOUR ROOM CODE</p>
-                    <strong id="gameCode"></strong>
-                    <p>Share this code with your players.</p>
+                    <div class="code-controls">
+                        <button type="button" class="code-toggle">
+                            <strong id="gameCode" class="code-digits">••••••</strong>
+                            <span class="code-action sr-only">Show room code</span>
+                        </button>
+                        <button type="button" class="copy-code" aria-label="Copy room code" title="Copy room code"></button>
+                        <span class="copy-status" role="status"></span>
+                    </div>
                     <button id="startGame">Start Game</button>
                     <p id="lobbyHint"></p>
                 </article>
@@ -84,7 +90,21 @@
             </div>
         </section>
         <section id="game" hidden>
-            <div class="page-heading game-heading"><div><p class="eyebrow">02 / THE MAIN EVENT</p><h2>Game Board</h2><p id="gameRole"></p></div><button id="startFinal" class="secondary" hidden>Start Final Round</button></div>
+            <div class="page-heading game-heading">
+                <div>
+                    <p class="eyebrow">02 / THE MAIN EVENT</p>
+                    <h2>Game Board</h2>
+                    <p><span id="gameRole"></span> · <span class="code-controls">
+                        <button type="button" class="code-toggle">
+                            <span class="code-digits">••••••</span>
+                            <span class="code-action sr-only">Show room code</span>
+                        </button>
+                        <button type="button" class="copy-code" aria-label="Copy room code" title="Copy room code"></button>
+                        <span class="copy-status" role="status"></span>
+                    </span></p>
+                </div>
+                <button id="startFinal" class="secondary" hidden>Start Final Round</button>
+            </div>
             <p id="gameStatus" aria-live="polite"></p>
             <div class="game-layout">
                 <div class="play-area">

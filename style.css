@@ -84,12 +84,22 @@ main { flex: 1; width: min(100%, 1220px); margin: 0 auto; padding: 44px 32px 56p
 .page-heading .eyebrow { margin-bottom: 10px; }
 .page-heading > p:last-child, .game-heading div > p:last-child { margin-top: 8px; color: var(--muted); font-size: .92rem; }
 .lobby-layout { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
-.room-card { background: var(--primary); color: white; border-radius: var(--radius); padding: 35px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.room-card { container-type: inline-size; background: var(--primary); color: white; border-radius: var(--radius); padding: 35px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 .room-card .eyebrow { color: #d4d7f1; }
-#gameCode { font-size: clamp(2.5rem, 7vw, 5rem); font-variant-numeric: tabular-nums; letter-spacing: .12em; color: var(--lime); line-height: 1; overflow-wrap: anywhere; }
+.code-controls { display: inline-flex; align-items: center; position: relative; max-width: 100%; vertical-align: middle; color: var(--primary); }
+.code-controls button { display: inline-flex; align-items: center; gap: 8px; padding: 0; background: transparent; color: inherit; }
+.code-controls button:not(:disabled):hover { background: transparent; box-shadow: none; transform: none; }
+.code-controls svg { width: 19px; height: 19px; flex-shrink: 0; }
+.copy-code { flex: 0 0 44px; justify-content: center; }
+.copy-status:not(:empty) { position: absolute; right: 0; bottom: 100%; padding: 5px 10px; border-radius: 7px; background: var(--primary-dark); color: white; font-size: .8rem; font-weight: 700; pointer-events: none; }
+.code-toggle[aria-expanded="false"] .eye-slash { display: none; }
+.room-card .code-controls { color: white; }
+.room-card .code-controls svg { width: 26px; height: 26px; }
+.room-card .code-controls button:hover { color: var(--lime); }
+#gameCode { font-size: clamp(1.75rem, (100cqi - 84px) / 5, 5rem); font-variant-numeric: tabular-nums; letter-spacing: .12em; color: var(--lime); line-height: 1; }
 .room-card p:not(.eyebrow) { color: #dedff0; font-size: .9rem; }
-.room-card button { background: var(--lime); color: var(--primary-dark); margin-top: 9px; }
-.room-card button:hover:not(:disabled) { background: #d1e878; }
+#startGame { background: var(--lime); color: var(--primary-dark); margin-top: 9px; }
+#startGame:hover:not(:disabled) { background: #d1e878; }
 #lobbyHint { font-size: .82rem; }
 #playerList, #scoreboard, #finalScoreboard, #finalRanking { list-style: none; margin: 15px 0 0; padding: 0; display: grid; gap: 8px; }
 #playerList:empty::before { content: "Waiting for players to join…"; color: var(--muted); font-size: .9rem; padding: 15px 0; }
