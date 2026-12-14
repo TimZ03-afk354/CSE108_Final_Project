@@ -335,6 +335,7 @@ function renderPlayers(id, s) {
         const label = document.createElement("span");
         label.textContent = lobby ? player.name : `${player.name}: ${player.score} points`;
         if (!lobby && player.id === s.me) label.textContent += " (you)";
+        if (!lobby && player.stealUsed) label.textContent += " (steal used)";
         if (!player.online) {
             row.classList.add("disconnected");
             label.insertAdjacentHTML("afterbegin", `<svg class="disconnect-icon" role="img"
@@ -487,14 +488,14 @@ function renderGame(s) {
     show("questionPanel", !!s.clue);
     if (!s.clue) return;
     if (lastClueId !== s.clue.id) { $("answerForm").reset(); lastClueId = s.clue.id; }
-    setText("questionTitle", `${s.clue.category} — ${s.clue.points} points`); setText("question", s.clue.question);
+    setText("questionTitle", s.steal ? `${s.clue.category} — STEAL: ${s.clue.points * 2} points (double)` : `${s.clue.category} — ${s.clue.points} points`); setText("question", s.clue.question);
     const answering = s.phase === "answering", buzzing = s.phase === "buzzing", revealed = s.phase === "reveal";
     const timeout = s.timedOut ? `Time’s up for ${playerName(s, s.timedOut)}. ` : "";
     let status = "Question complete.";
-    if (buzzing) status = s.attempted.includes(s.me) ? "Waiting for another player." : "Buzzers are open!";
-    if (answering) status = `${playerName(s, s.buzzed)} buzzed first!${s.answerSubmitted ? " Answer submitted." : ""}`;
+    if (buzzing) status = s.attempted.includes(s.me) ? "Waiting for another player." : s.steal && s.stealUsed ? "You already used your steal this game." : s.steal ? "Steal! A correct answer is worth double (one steal per game)." : "Buzzers are open!";
+    if (answering) status = `${playerName(s, s.buzzed)} ${s.steal ? "is stealing for double points!" : "buzzed first!"}${s.answerSubmitted ? " Answer submitted." : ""}`;
     setText("buzzStatus", timeout + status);
-    show("buzzButton", !s.host && buzzing); $("buzzButton").disabled = s.attempted.includes(s.me);
+    show("buzzButton", !s.host && buzzing); $("buzzButton").disabled = s.attempted.includes(s.me) || (s.steal && s.stealUsed);
     show("answerForm", !s.host && answering && s.buzzed === s.me && !s.answerSubmitted);
     show("hostControls", s.host && !revealed);
     setText("hostAnswer", `Correct answer: ${s.clue.answer || ""}`);

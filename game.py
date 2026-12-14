@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 from time import time_ns
 
-from models import AnswerTimer, GameBoard, GameResult, PlayerProgress, PlayerResult, RoomSettings, db
+from models import AnswerTimer, GameBoard, GameResult, PlayerProgress, PlayerResult, RoomSettings, StealUse, db
 
 COLUMNS = ROWS = 5
 ANSWER_MS = 10_000
@@ -12,6 +12,15 @@ ANSWER_MS = 10_000
 
 def now_ms():
     return time_ns() // 1_000_000
+
+
+STEAL_MULTIPLIER = 2
+
+
+def is_steal(room):
+    """True once someone has already missed the live clue, so a correct answer is worth double."""
+    misses = len(room.attempted) - (1 if room.phase == "answering" else 0)
+    return room.phase in ("buzzing", "answering") and misses > 0
 
 
 def answer_limit_ms(room):
@@ -127,7 +136,8 @@ def reveal(room):
 def reopen_buzzers(room):
     room.answer_timer = None
     room.buzzed_id = room.submitted_answer = None
-    if all(p.id in room.attempted for p in room.players):
+    stealing = bool(room.attempted)
+    if all(p.id in room.attempted or (stealing and p.steal_used) for p in room.players):
         reveal(room)
     else:
         room.phase = "buzzing"
@@ -164,6 +174,7 @@ def return_to_lobby(room):
             player.account.progress = None
         player.score = 0
         player.wager = player.final_answer = player.correct = None
+        player.steal_used = None
     room.board = None
     room.chooser_id = room.active_clue = room.buzzed_id = room.submitted_answer = None
     room.used = []
@@ -255,6 +266,9 @@ def apply_action(room, actor, action, data, online):
         room.phase = "buzzing"
     elif action == "buzz":
         require(actor.id not in room.attempted, "You already tried this clue.")
+        if is_steal(room):
+            require(actor.steal_used is None, "You already used your steal this game.")
+            actor.steal_used = StealUse()
         room.buzzed_id = actor.id
         room.attempted = [*room.attempted, actor.id]
         room.phase = "answering"
@@ -276,7 +290,11 @@ def apply_action(room, actor, action, data, online):
             progress = answering.account.progress
             progress.attempts += 1
             progress.correct += int(correct)
-        answering.score += room.board.clues[room.active_clue]["points"] * (1 if correct else -1)
+        points = room.board.clues[room.active_clue]["points"]
+        if correct:
+            answering.score += points * (STEAL_MULTIPLIER if is_steal(room) else 1)
+        else:
+            answering.score -= points
         if correct:
             room.chooser_id = answering.id
             reveal(room)
@@ -363,10 +381,13 @@ def state_for(room, viewer, online):
         customBoard=(room.settings.custom_board
                      if viewer.is_host and room.phase == "lobby" and room.settings else None),
         hostName=room.host.name, hostOnline=room.host.id in online,
-        players=[dict(id=p.id, name=p.name, score=p.score, online=p.id in online)
+        players=[dict(id=p.id, name=p.name, score=p.score, online=p.id in online,
+                      stealUsed=p.steal_used is not None)
                  for p in room.players],
         board=board, clue=clue, chooser=room.chooser_id,
         buzzed=room.buzzed_id, attempted=room.attempted,
+        steal=is_steal(room),
+        stealUsed=viewer.steal_used is not None,
         answerSubmitted=room.submitted_answer is not None,
         submittedAnswer=room.submitted_answer if viewer.is_host else None,
         final=final_view(room, viewer),
