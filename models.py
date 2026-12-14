@@ -34,6 +34,11 @@ class AccountSeat(db.Model):
     progress = db.relationship("PlayerProgress", uselist=False, cascade="all, delete-orphan")
 
 
+class StealUse(db.Model):
+    # Present once a player has spent their one steal for the current game.
+    member_id = db.Column(db.ForeignKey("member.id"), primary_key=True)
+
+
 class PlayerProgress(db.Model):
     member_id = db.Column(db.ForeignKey("account_seat.member_id"), primary_key=True)
     attempts = db.Column(db.Integer, nullable=False, default=0)
@@ -110,6 +115,7 @@ class Member(db.Model):
     room_code = db.Column(db.ForeignKey("room.code"), nullable=False, index=True)
     room = db.relationship("Room", back_populates="members")
     account = db.relationship("AccountSeat", uselist=False, cascade="all, delete-orphan")
+    steal_used = db.relationship("StealUse", uselist=False, cascade="all, delete-orphan")
     seat = db.Column(db.Integer, nullable=False)
     name = db.Column(db.String(30), nullable=False)
     token_hash = db.Column(db.String(64), unique=True, nullable=False)

@@ -393,7 +393,7 @@ class QuizTests(unittest.TestCase):
         clock.return_value = 24000
         self.send(self.host, "judge_answer", correct=True)
         scores = [p["score"] for p in self.state(self.bob)["players"]]
-        self.assertEqual(scores, [-200, 200])
+        self.assertEqual(scores, [-200, 400])
 
     def test_first_buzz_retries_and_scores(self):
         self.send(self.host, "start_game")
@@ -414,10 +414,107 @@ class QuizTests(unittest.TestCase):
         self.reject(self.host, "judge_answer", correct=True)
         state = self.state(self.alice)
         self.assertTrue(state["clue"]["answer"])
-        self.assertEqual([p["score"] for p in state["players"]], [-200, 200])
+        self.assertEqual([p["score"] for p in state["players"]], [-200, 400])
         self.assertEqual(state["chooser"], self.bob_id)
         self.send(self.host, "next_clue")
         self.reject(self.bob, "select_clue", clueId="0-0")
+
+    def test_steal_pays_double_but_misses_cost_normal(self):
+        self.send(self.host, "start_game")
+        self.send(self.host, "select_clue", clueId="0-0")
+        self.assertFalse(self.state(self.bob)["steal"])
+        self.send(self.alice, "buzz")
+        self.assertFalse(self.state(self.bob)["steal"])
+        self.send(self.host, "judge_answer", correct=True)
+        self.assertEqual([p["score"] for p in self.state(self.host)["players"]], [200, 0])
+        self.send(self.host, "next_clue")
+
+        self.send(self.host, "select_clue", clueId="0-1")
+        self.send(self.alice, "buzz")
+        self.send(self.host, "judge_answer", correct=False)
+        for client in (self.host, self.alice, self.bob):
+            self.assertTrue(self.state(client)["steal"])
+        self.send(self.bob, "buzz")
+        self.assertTrue(self.state(self.alice)["steal"])
+        self.send(self.host, "judge_answer", correct=True)
+        revealed = self.state(self.host)
+        self.assertEqual([p["score"] for p in revealed["players"]], [200 - 400, 800])
+        self.assertFalse(revealed["steal"])
+        self.send(self.host, "next_clue")
+
+        self.send(self.host, "select_clue", clueId="0-2")
+        self.send(self.bob, "buzz")
+        self.send(self.host, "judge_answer", correct=False)
+        self.send(self.alice, "buzz")
+        self.send(self.host, "judge_answer", correct=False)
+        scores = [p["score"] for p in self.state(self.host)["players"]]
+        self.assertEqual(scores, [-200 - 600, 800 - 600])
+
+    @patch("game.ANSWER_MS", 200)
+    def test_timeout_counts_as_a_miss_for_steal(self):
+        self.send(self.host, "start_game")
+        self.send(self.host, "select_clue", clueId="0-0")
+        expired = Event()
+        emit = self.socket.emit
+
+        def observe(event, state, **kwargs):
+            emit(event, state, **kwargs)
+            if event == "state" and state.get("timedOut") == self.alice_id:
+                expired.set()
+
+        with patch.object(self.socket, "emit", observe):
+            self.send(self.alice, "buzz")
+            self.assertTrue(expired.wait(3))
+        self.assertTrue(self.state(self.bob)["steal"])
+        self.send(self.bob, "buzz")
+        self.send(self.host, "judge_answer", correct=True)
+        self.assertEqual([p["score"] for p in self.state(self.host)["players"]], [0, 400])
+
+    def test_each_player_gets_one_steal_per_game(self):
+        self.send(self.host, "start_game")
+        self.send(self.host, "select_clue", clueId="0-0")
+        self.send(self.alice, "buzz")
+        self.send(self.host, "judge_answer", correct=False)
+        self.send(self.bob, "buzz")
+        self.send(self.host, "judge_answer", correct=False)
+        host_view = self.state(self.host)
+        self.assertEqual(host_view["phase"], "reveal")
+        self.assertEqual([p["stealUsed"] for p in host_view["players"]], [False, True])
+        self.assertTrue(self.state(self.bob)["stealUsed"])
+        self.send(self.host, "next_clue")
+
+        # Bob already spent his steal, so after Alice misses nobody is left: the clue ends.
+        self.send(self.host, "select_clue", clueId="0-1")
+        self.send(self.alice, "buzz")
+        self.send(self.host, "judge_answer", correct=False)
+        self.assertEqual(self.state(self.host)["phase"], "reveal")
+        self.reject(self.bob, "buzz")
+        self.send(self.host, "next_clue")
+
+        # Bob can still buzz first on a fresh clue (that is not a steal); Alice then steals once.
+        self.send(self.host, "select_clue", clueId="0-2")
+        self.send(self.bob, "buzz")
+        self.send(self.host, "judge_answer", correct=False)
+        self.assertEqual(self.state(self.alice)["phase"], "buzzing")
+        self.send(self.alice, "buzz")
+        self.send(self.host, "judge_answer", correct=False)
+        self.assertEqual([p["stealUsed"] for p in self.state(self.host)["players"]], [True, True])
+        self.send(self.host, "next_clue")
+
+        # Alice has no steal left either.
+        self.send(self.host, "select_clue", clueId="0-3")
+        self.send(self.bob, "buzz")
+        self.send(self.host, "judge_answer", correct=False)
+        self.assertEqual(self.state(self.host)["phase"], "reveal")
+        self.reject(self.alice, "buzz")
+        self.send(self.host, "next_clue")
+
+        # A new game gives everyone a fresh steal.
+        self.send(self.host, "start_final")
+        self.send(self.host, "finish_game")
+        self.send(self.host, "start_game")
+        self.assertFalse(self.state(self.bob)["stealUsed"])
+        self.assertEqual([p["stealUsed"] for p in self.state(self.host)["players"]], [False, False])
 
     def test_private_wagers_and_scoring_once(self):
         self.reject(self.host, "finish_game")
