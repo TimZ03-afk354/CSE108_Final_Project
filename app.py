@@ -7,8 +7,9 @@ from flask_socketio import SocketIO
 from sqlalchemy.exc import SQLAlchemyError
 
 from accounts import accounts, find_login, token_hash
-from game import (ANSWER_MS, RuleError, answer_time_left, apply_action, clean_text, leave,
-                  make_board, reopen_buzzers, require, return_to_lobby, state_for)
+from board_csv import parse_board_csv
+from game import (RuleError, answer_time_left, apply_action, clean_text, leave,
+                  make_board, reopen_buzzers, require, return_to_lobby, state_for, track_player)
 from models import AccountSeat, Member, Room, User, db
 
 
@@ -90,7 +91,7 @@ def create_app(config=None):
             room.board = make_board(legacy=True)
         db.session.commit()
 
-    socket = SocketIO(app, async_mode="threading", max_http_buffer_size=16384)
+    socket = SocketIO(app, async_mode="threading", max_http_buffer_size=128 * 1024)
     lock = Lock()
     connections = {}
     timers = {}
@@ -137,7 +138,7 @@ def create_app(config=None):
                 socket.emit("ended", "The room has closed.", to=sid)
             else:
                 state = state_for(room, members[member_id], online)
-                state.update(answerMs=remaining, answerLimitMs=ANSWER_MS, timedOut=timed_out)
+                state.update(answerMs=remaining, timedOut=timed_out)
                 socket.emit("state", state, to=sid)
 
     @socket.on("command")
@@ -153,6 +154,8 @@ def create_app(config=None):
                     require(sid not in connections, "Leave your current room first.")
                     member, token = register(action, data, connections.values())
                     room = member.room
+                    if room.phase != "lobby":
+                        track_player(member)
                     db.session.commit()
                     connections[sid] = member.id
                     broadcast(room)
@@ -162,6 +165,10 @@ def create_app(config=None):
                 member = db.session.get(Member, connections[sid])
                 require(member is not None, "This session has ended.")
                 room = member.room
+                if action == "preview_csv":
+                    require(member.is_host and room.phase == "lobby",
+                            "Only the host can import questions in the lobby.")
+                    return {"board": parse_board_csv(data.get("text"))}
                 if answer_time_left(room) == 0:
                     broadcast(room)
                     if action in ("submit_answer", "spoken_answer", "judge_answer"):

@@ -1,9 +1,10 @@
 import json
 import random
+from collections import Counter
 from pathlib import Path
 from time import time_ns
 
-from models import AnswerTimer, GameBoard, GameResult
+from models import AnswerTimer, GameBoard, GameResult, PlayerProgress, PlayerResult, RoomSettings, db
 
 COLUMNS = ROWS = 5
 ANSWER_MS = 10_000
@@ -11,6 +12,10 @@ ANSWER_MS = 10_000
 
 def now_ms():
     return time_ns() // 1_000_000
+
+
+def answer_limit_ms(room):
+    return room.settings.answer_seconds * 1000 if room.settings else ANSWER_MS
 
 
 def answer_time_left(room):
@@ -71,8 +76,46 @@ def require(condition, message):
 
 def clean_text(value, label, limit):
     text = value.strip() if isinstance(value, str) else ""
-    require(0 < len(text) <= limit, f"Enter a {label} (1–{limit} characters).")
+    require(0 < len(text) <= limit and "\x00" not in text, f"Enter a {label} (1–{limit} characters).")
     return text
+
+
+def clean_question(item):
+    require(isinstance(item, dict), "Invalid question.")
+    return dict(question=clean_text(item.get("question"), "question", 400),
+                answer=clean_text(item.get("answer"), "correct answer", 200))
+
+
+def clean_board(board):
+    require(isinstance(board, dict), "Invalid custom board.")
+    names = board.get("categories")
+    entries = board.get("clues")
+    require(isinstance(names, list) and len(names) == COLUMNS, "Invalid categories.")
+    require(isinstance(entries, dict) and 1 <= len(entries) <= COLUMNS * ROWS,
+            "Add at least one question to the board.")
+    categories = [""] * COLUMNS
+    clues = {}
+    for col in range(COLUMNS):
+        for row in range(ROWS):
+            key = f"{col}-{row}"
+            if key in entries:
+                categories[col] = clean_text(names[col], "category name", 50)
+                clues[key] = clean_question(entries[key])
+    require(len(clues) == len(entries), "Invalid question position.")
+    used = [name.casefold() for name in categories if name]
+    require(len(set(used)) == len(used), "Each category needs a different name.")
+    final = board.get("final")
+    if final is not None:
+        final = dict(clean_question(final), category=clean_text(final.get("category"), "final category", 50))
+    return dict(categories=categories, clues=clues, final=final)
+
+
+def custom_board(board):
+    clues = {}
+    for key, item in board["clues"].items():
+        col, row = map(int, key.split("-"))
+        clues[key] = dict(item, category=board["categories"][col], points=200 * (row + 1))
+    return GameBoard(clues=clues, final_clue=board["final"] or random.choice(BANK["finalClues"]))
 
 
 def reveal(room):
@@ -97,10 +140,28 @@ def advance_final(room):
         room.phase = "final_judge"
 
 
+def track_player(member):
+    if not member.is_host and member.account and member.account.progress is None:
+        member.account.progress = PlayerProgress()
+
+
 def return_to_lobby(room):
     players = sorted(room.players, key=lambda p: p.score, reverse=True)
     room.last_result = GameResult(standings=[dict(name=p.name, score=p.score) for p in players])
-    for player in players:
+    finished_at = now_ms()
+    counts = Counter(p.score for p in players)
+    places = {}
+    for position, player in enumerate(players, start=1):
+        place = places.setdefault(player.score, position)
+        if player.account and player.account.progress:
+            progress = player.account.progress
+            db.session.add(PlayerResult(
+                user_id=player.account.user_id, finished_at=finished_at,
+                custom=bool(room.settings and room.settings.use_custom),
+                score=player.score, place=place, tied=counts[player.score] > 1,
+                player_count=len(players), attempts=progress.attempts, correct=progress.correct,
+            ))
+            player.account.progress = None
         player.score = 0
         player.wager = player.final_answer = player.correct = None
     room.board = None
@@ -112,6 +173,9 @@ def return_to_lobby(room):
 
 def leave(room, member):
     if member.is_host:
+        for player in room.players:
+            if player.account:
+                player.account.progress = None
         room.answer_timer = None
         room.phase = "cancelled"
         return
@@ -130,6 +194,7 @@ def leave(room, member):
 
 
 ACTIONS = {
+    "update_settings": ("lobby",),
     "start_game": ("lobby",),
     "select_clue": ("board",),
     "buzz": ("buzzing",),
@@ -160,11 +225,26 @@ def apply_action(room, actor, action, data, online):
     if action in ("judge_answer", "spoken_answer"):
         require(data.get("playerId", room.buzzed_id) == room.buzzed_id, "That turn has ended.")
 
-    if action == "start_game":
+    if action == "update_settings":
+        seconds = data.get("answerSeconds")
+        require(type(seconds) is int and 1 <= seconds <= 120, "Choose 1–120 seconds.")
+        use_custom = data.get("useCustom")
+        require(type(use_custom) is bool, "Choose a board type.")
+        board = data.get("customBoard")
+        require(not use_custom or board is not None, "Add at least one question to the board.")
+        room.settings = RoomSettings(answer_seconds=seconds, use_custom=use_custom,
+                                     custom_board=clean_board(board) if board is not None else None)
+    elif action == "start_game":
         first = next((p for p in room.players if p.id in online), None)
         require(first, "At least one player must be connected.")
+        for player in room.players:
+            if player.id in online:
+                track_player(player)
         room.last_result = None
-        room.board = make_board()
+        if room.settings and room.settings.use_custom:
+            room.board = custom_board(room.settings.custom_board)
+        else:
+            room.board = make_board()
         room.chooser_id = first.id
         room.phase = "board"
     elif action == "select_clue":
@@ -178,7 +258,7 @@ def apply_action(room, actor, action, data, online):
         room.buzzed_id = actor.id
         room.attempted = [*room.attempted, actor.id]
         room.phase = "answering"
-        room.answer_timer = AnswerTimer(deadline_ms=now_ms() + ANSWER_MS)
+        room.answer_timer = AnswerTimer(deadline_ms=now_ms() + answer_limit_ms(room))
     elif action == "submit_answer":
         require(actor.id == room.buzzed_id and room.submitted_answer is None,
                 "You cannot submit now.")
@@ -192,6 +272,10 @@ def apply_action(room, actor, action, data, online):
         correct = data.get("correct")
         require(type(correct) is bool, "Invalid judgment.")
         answering = next(p for p in room.players if p.id == room.buzzed_id)
+        if answering.account and answering.account.progress:
+            progress = answering.account.progress
+            progress.attempts += 1
+            progress.correct += int(correct)
         answering.score += room.board.clues[room.active_clue]["points"] * (1 if correct else -1)
         if correct:
             room.chooser_id = answering.id
@@ -274,6 +358,10 @@ def state_for(room, viewer, online):
             clue["answer"] = None
     return dict(
         code=room.code, phase=room.phase, me=viewer.id, host=viewer.is_host,
+        answerLimitMs=answer_limit_ms(room),
+        useCustom=bool(room.settings and room.settings.use_custom),
+        customBoard=(room.settings.custom_board
+                     if viewer.is_host and room.phase == "lobby" and room.settings else None),
         hostName=room.host.name, hostOnline=room.host.id in online,
         players=[dict(id=p.id, name=p.name, score=p.score, online=p.id in online)
                  for p in room.players],

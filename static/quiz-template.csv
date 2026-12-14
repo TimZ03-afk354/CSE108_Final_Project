@@ -1,0 +1,14 @@
+Points,Type,Science,Math,History,Sports,Music
+200,Question,Which planet is known as the Red Planet?,What is 5 + 5?,Who was the first US president?,Which sport does the NBA play?,How many keys are on a standard piano?
+200,Answer,Mars,10,George Washington,Basketball,88
+400,Question,What is the chemical symbol for gold?,"In the sequence 2, 4, 8, 16, what comes next?",,,
+400,Answer,Au,32,,,
+600,Question,,,,,
+600,Answer,,,,,
+800,Question,,,,,
+800,Answer,,,,,
+1000,Question,,,,,
+1000,Answer,,,,,
+Final,Category,Geography,,,,
+Final,Question,What is the largest ocean on Earth?,,,,
+Final,Answer,Pacific Ocean,,,,

@@ -39,6 +39,7 @@ const transport = {
         if (result.error) throw new Error(result.error);
         if (result.token) sessionStorage.setItem(sessionKey, result.token);
         if (action === "leave") clearSession();
+        return result;
     }
 };
 
@@ -62,7 +63,7 @@ function setAccount(account) {
     else sessionStorage.removeItem(loginKey);
     show("login", !account);
     show("signup", !account);
-    show("accountName", !!account);
+    show("profile", !!account);
     show("logout", !!account);
     setText("accountName", account?.username || "");
     setText("accountHint", account
@@ -75,17 +76,20 @@ function setAccount(account) {
     }
 }
 
-async function accountRequest(action, credentials) {
+async function accountRequest(action, data, method = data ? "POST" : "GET") {
     const headers = {};
     const token = sessionStorage.getItem(loginKey);
     if (token) headers.Authorization = `Bearer ${token}`;
-    if (credentials) headers["Content-Type"] = "application/json";
+    if (data) headers["Content-Type"] = "application/json";
     const response = await fetch(`/api/${action}`, {
-        method: action === "account" ? "GET" : "POST",
-        headers, body: JSON.stringify(credentials)
+        method, headers, body: JSON.stringify(data)
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Please try again.");
+    if (!response.ok) {
+        const error = new Error(result.error || "Please try again.");
+        error.status = response.status;
+        throw error;
+    }
     return result;
 }
 
@@ -122,9 +126,133 @@ accountForm.onsubmit = async event => {
     }
 };
 $("logout").onclick = () => run(async () => {
-    await accountRequest("logout");
+    await accountRequest("logout", null, "POST");
     setAccount(null);
 });
+
+const profileDialog = $("profileDialog");
+const passwordForm = $("passwordForm");
+const profileSections = $("profileSections").querySelectorAll("button");
+const matchDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+let profileRequest = 0;
+let nextMatch;
+
+function selectProfileSection(selected) {
+    for (const button of profileSections) {
+        button.setAttribute("aria-pressed", String(button === selected));
+        show(button.getAttribute("aria-controls"), button === selected);
+    }
+}
+for (const button of profileSections) button.onclick = () => selectProfileSection(button);
+
+function renderStats(stats) {
+    const number = value => value == null ? "—" : value.toLocaleString();
+    const percent = value => value == null ? "—" : number(value) + "%";
+    setText("statGames", number(stats.games));
+    setText("statWins", number(stats.wins));
+    setText("statWinRate", percent(stats.winRate));
+    setText("statBest", number(stats.bestScore));
+    setText("statAverage", number(stats.averageScore));
+    setText("statAccuracy", percent(stats.accuracy));
+    setText("accuracyDetail", stats.attempts
+        ? `${number(stats.correct)} correct out of ${number(stats.attempts)} judged ${stats.attempts === 1 ? "answer" : "answers"}.`
+        : stats.games ? "No regular answers judged yet." : "Play a Random game to start tracking your stats.");
+}
+
+function matchRow(match) {
+    const row = document.createElement("li");
+    const mode = document.createElement("strong");
+    const date = document.createElement("time");
+    const score = document.createElement("strong");
+    const place = document.createElement("span");
+    mode.textContent = match.mode;
+    mode.className = match.mode === "Random" ? "random-mode" : "custom-mode";
+    date.dateTime = new Date(match.finishedAt).toISOString();
+    date.textContent = matchDate.format(match.finishedAt);
+    score.textContent = `${match.score.toLocaleString()} pts`;
+    place.textContent = `${match.tied ? "Tied " : ""}#${match.place} of ${match.players}`;
+    row.append(mode, score, date, place);
+    return row;
+}
+
+async function loadProfile(before) {
+    const request = ++profileRequest;
+    $("olderMatches").disabled = true;
+    setText("profileStatus", "Loading results…");
+    try {
+        const result = await accountRequest(before ? `profile?before=${before}` : "profile");
+        if (request !== profileRequest) return;
+        renderStats(result.stats);
+        show("statGrid", true);
+        $("matchList").append(...result.matches.map(matchRow));
+        show("emptyHistory", !$("matchList").childElementCount);
+        nextMatch = result.next;
+        show("olderMatches", !!nextMatch);
+        setText("profileStatus", "");
+    } catch (error) {
+        if (request !== profileRequest) return;
+        if (error.status === 401) {
+            setAccount(null);
+            profileDialog.close();
+            message(error.message);
+        } else setText("profileStatus", "Couldn’t load your results. Reopen your profile to try again.");
+    } finally {
+        if (request === profileRequest) $("olderMatches").disabled = false;
+    }
+}
+
+$("olderMatches").onclick = () => loadProfile(nextMatch);
+$("profile").onclick = () => {
+    passwordForm.elements.username.value = $("accountName").textContent;
+    setText("profileName", $("accountName").textContent);
+    selectProfileSection(profileSections[0]);
+    show("statGrid", false);
+    show("emptyHistory", false);
+    show("olderMatches", false);
+    setText("accuracyDetail", "");
+    $("matchList").replaceChildren();
+    setText("passwordError", "");
+    show("passwordForm", true);
+    show("passwordSuccess", false);
+    profileDialog.showModal();
+    loadProfile();
+};
+$("closeProfile").onclick = () => profileDialog.close();
+profileDialog.onclose = () => {
+    profileRequest++;
+    passwordForm.reset();
+};
+passwordForm.onsubmit = async event => {
+    event.preventDefault();
+    const { currentPassword, newPassword, confirmPassword } = passwordForm.elements;
+    if (newPassword.value !== confirmPassword.value) {
+        setText("passwordError", "The new passwords don’t match.");
+        confirmPassword.focus();
+        return;
+    }
+    setText("passwordError", "");
+    profileDialog.inert = true;
+    try {
+        const account = await accountRequest("change-password", {
+            currentPassword: currentPassword.value, newPassword: newPassword.value
+        });
+        setAccount(account);
+        passwordForm.reset();
+        show("passwordForm", false);
+        show("passwordSuccess", true);
+    } catch (error) {
+        if (error.status === 401) {
+            setAccount(null);
+            profileDialog.close();
+            message(error.message);
+            return;
+        }
+        setText("passwordError", error.message);
+    } finally {
+        profileDialog.inert = false;
+        if (passwordForm.hidden) $("closeProfile").focus();
+    }
+};
 
 function askConfirmation(title, detail, label, action, data = {}) {
     setText("confirmTitle", title);
@@ -250,6 +378,10 @@ async function run(callback, form) {
     finally { pending = false; }
 }
 const send = (action, data) => run(() => transport.send(action, data));
+const library = createBoardLibrary(accountRequest);
+const roomEditor = createRoomEditor(transport, library);
+$("manageBoards").onclick = () => library.open();
+$("roomSettings").onclick = () => roomEditor.open(current);
 let timerFrame;
 function renderAnswerTimer(s) {
     cancelAnimationFrame(timerFrame);
@@ -278,6 +410,9 @@ function renderAnswerTimer(s) {
 }
 
 function render(s) {
+    const canEdit = s?.host && s.phase === "lobby";
+    show("roomSettings", canEdit);
+    if (!canEdit || current?.code !== s.code) roomEditor.close();
     if (dialog.open && (!s || s.phase !== current.phase || s.players.length !== current.players.length)) {
         dialog.close();
     }
@@ -314,6 +449,7 @@ function render(s) {
         }
         setText("lobbyTitle", `${s.hostName}'s Room`);
         setText("lobbyRole", role);
+        setText("roomSummary", `${s.answerLimitMs / 1000}s to answer · ${s.useCustom ? "Custom" : "Random"} board`);
         show("results", !!s.lastResults);
         if (s.lastResults) renderResults(s.lastResults);
         setText("startGame", s.lastResults ? "Start Next Game" : "Start Game");
@@ -330,11 +466,12 @@ function renderGame(s) {
     head.replaceChildren(); body.replaceChildren();
     const header = head.insertRow();
     s.board.forEach(c => { const th = document.createElement("th"); th.scope = "col"; th.textContent = c.name; header.append(th); });
-    const maxRows = Math.max(...s.board.map(c => c.clues.length));
-    for (let i = 0; i < maxRows; i++) {
+    board.style.minWidth = `${s.board.length * 94}px`;
+    const values = new Set(s.board.flatMap(c => c.clues.map(clue => clue.points)));
+    for (const points of [...values].sort((a, b) => a - b)) {
         const row = body.insertRow();
         s.board.forEach(c => {
-            const cell = row.insertCell(), clue = c.clues[i];
+            const cell = row.insertCell(), clue = c.clues.find(item => item.points === points);
             if (!clue) return;
             const button = document.createElement("button");
             button.textContent = clue.used ? "Used" : clue.points;

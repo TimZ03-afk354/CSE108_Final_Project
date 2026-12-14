@@ -26,6 +26,8 @@ class QuizTests(unittest.TestCase):
 
     def start_server(self):
         self.app = create_app(self.config)
+        with self.app.app_context():
+            self.addCleanup(db.engine.dispose)
         self.socket = self.app.extensions["socketio"]
 
     def client(self):
@@ -46,6 +48,166 @@ class QuizTests(unittest.TestCase):
         states = [e["args"][0] for e in client.get_received() if e["name"] == "state"]
         self.assertTrue(states)
         return states[-1]
+
+    def custom_settings(self):
+        return dict(answerSeconds=25, useCustom=True, customBoard={
+            "categories": ["Math", "", "Geography", "", ""],
+            "clues": {"0-4": {"question": "Nine squared?", "answer": "81"},
+                      "2-0": {"question": "Capital of France?", "answer": "Paris"}},
+            "final": {"category": "Science", "question": "Symbol for gold?", "answer": "Au"}
+        })
+
+    def test_csv_preview_is_private_and_only_applied_when_saved(self):
+        text = ('\ufeffPoints, Type, Words\r\n'
+                '400,Question,"Name ""two"" letters,\nplease."\r\n400,Answer,"A, B"\r\n'
+                '\r\n200,Question,Next letter?\r\n200,Answer,C\r\n'
+                'Final,Category,Science\r\nFinal,Question,Symbol for gold?\r\nFinal,Answer,Au')
+        self.reject(self.alice, "preview_csv", text=text)
+        self.bob.get_received()
+        board = self.send(self.host, "preview_csv", text=text)["board"]
+        self.assertEqual(self.bob.get_received(), [])
+        self.assertEqual(board["categories"], ["Words", "", "", "", ""])
+        self.assertEqual(board["clues"]["0-1"], dict(question='Name "two" letters,\nplease.', answer="A, B"))
+        self.assertEqual(board["clues"]["0-0"]["answer"], "C")
+        self.assertEqual(board["final"]["category"], "Science")
+        self.host.disconnect()
+        self.host = self.client()
+        self.send(self.host, "resume", token=self.host_token)
+        self.assertIsNone(self.state(self.host)["customBoard"])
+        self.send(self.host, "update_settings", answerSeconds=15, useCustom=True, customBoard=board)
+        self.send(self.host, "start_game")
+        self.reject(self.host, "preview_csv", text=text)
+        self.send(self.host, "select_clue", clueId="0-1")
+        self.assertEqual(self.state(self.host)["clue"]["answer"], "A, B")
+        self.assertIsNone(self.state(self.bob)["clue"]["answer"])
+
+    def test_csv_rejects_invalid_rows_without_changing_board(self):
+        settings = self.custom_settings()
+        self.send(self.host, "update_settings", **settings)
+        header = "Points,Type,Math\n"
+        for text, expected in [
+            ("", "Choose a CSV"), ("x" * 65537, "64 KB"),
+            ("Category,Points,Question,Answer\nMath,200,Q,A", "Points, Type"),
+            (header, "regular question"), ("Points,Type,A,B,C,D,E,F", "five category"),
+            ("Points,Type,Math, math ", "different name"),
+            ("Points,Type,Math,\n200,Question,,Q\n200,Answer,,A", "column D"),
+            (header + "200,Question,What?", "both Question and Answer"),
+            (header + "200,Question,What?\n200,Answer,", "Math, 200 points"),
+            (header + '200,Question,"What?,2', "quotation"),
+            (header + "300,Question,What?", "points"),
+            (header + "200,Question,Q\n200,question,Q2", "Line 3"),
+            (header + "200,Answer,A,B", "Extra columns"),
+            (header + "200,Other,Q", "Type column"),
+            (header + "Final,Answer,A\nFinal,Answer,B", "Duplicate final"),
+            (header + "Final,Answer,,B", "column C"),
+            (header + "200,Question,Q\n200,Answer,A\nFinal,Question,What?", "both a final"),
+            (header + "200,Question,Q\n200,Answer," + "a" * 201, "200 characters"),
+        ]:
+            with self.subTest(expected=expected):
+                error = self.command(self.host, "preview_csv", text=text)["error"]
+                self.assertIn(expected, error)
+        self.bob.disconnect()
+        self.assertEqual(self.state(self.host)["customBoard"], settings["customBoard"])
+
+    def test_csv_template_imports_and_full_board_fits(self):
+        with self.app.test_client().get("/static/quiz-template.csv") as response:
+            self.assertEqual(response.status_code, 200)
+            template = response.get_data(as_text=True)
+        sample = self.send(self.host, "preview_csv", text=template)["board"]
+        self.assertEqual(sample["clues"]["1-1"]["answer"], "32")
+        self.assertEqual(sample["final"]["answer"], "Pacific Ocean")
+        self.assertEqual(sample["clues"]["4-0"]["answer"], "88")
+        self.assertEqual(len(sample["clues"]), 7)
+        text = "Points,Type,A,B,C,D,E\n" + "".join(
+            f"{p},{kind}," + ",".join(f"{kind} {c} {p}" for c in range(5)) + "\n"
+            for p in range(200, 1001, 200) for kind in ("Question", "Answer"))
+        board = self.send(self.host, "preview_csv", text=text)["board"]
+        self.assertEqual(len(board["clues"]), 25)
+        self.assertEqual(board["clues"]["4-4"]["answer"], "Answer 4 1000")
+        self.assertIsNone(board["final"])
+
+    def test_csv_empty_slots_preserve_positions_and_blank_final_is_random(self):
+        text = ("Points,Type,Math,,Music\n"
+                "200,Question,,,Piano keys?\n200,Answer,,,88\n"
+                "800,Question,Square root of 121?\n800,Answer,11\n"
+                "Final,Category,,,\nFinal,Question,,,\nFinal,Answer,,,")
+        board = self.send(self.host, "preview_csv", text=text)["board"]
+        self.assertEqual(board["categories"], ["Math", "", "Music", "", ""])
+        self.assertEqual(set(board["clues"]), {"2-0", "0-3"})
+        self.assertIsNone(board["final"])
+
+    def test_settings_are_host_only_and_validated_before_saving(self):
+        settings = self.custom_settings()
+        self.reject(self.alice, "update_settings", **settings)
+        for seconds in (0, 121, 1.5, True, "10"):
+            self.reject(self.host, "update_settings", **dict(settings, answerSeconds=seconds))
+        board = settings["customBoard"]
+        for invalid in [None, {}, dict(board, clues={}), dict(board, final=[]),
+                        dict(board, categories=["Math", "", " math ", "", ""]),
+                        dict(board, clues={"9-9": board["clues"]["0-4"]}),
+                        dict(board, clues={"0-1": {"question": "No answer", "answer": " "}})]:
+            self.reject(self.host, "update_settings", **dict(settings, customBoard=invalid))
+        self.send(self.host, "start_game")
+        self.reject(self.host, "update_settings", **settings)
+        state = self.state(self.host)
+        self.assertEqual(state["answerLimitMs"], 10000)
+        self.assertFalse(state["useCustom"])
+
+    @patch("game.now_ms", return_value=1000)
+    def test_custom_game_private_questions_timer_and_rematch(self, clock):
+        settings = self.custom_settings()
+        self.send(self.host, "update_settings", **settings)
+        self.assertEqual(self.state(self.host)["customBoard"], settings["customBoard"])
+        lobby = self.state(self.alice)
+        self.assertNotIn("Nine squared?", str(lobby))
+        self.assertNotIn("Paris", str(lobby))
+        self.assertEqual(lobby["answerLimitMs"], 25000)
+        self.send(self.host, "start_game")
+        board = self.state(self.alice)["board"]
+        self.assertEqual([c["name"] for c in board], ["Math", "Geography"])
+        self.assertEqual(board[0]["clues"], [{"id": "0-4", "points": 1000, "used": False}])
+        self.reject(self.host, "select_clue", clueId="0-0")
+        self.send(self.host, "select_clue", clueId="0-4")
+        self.assertEqual(self.state(self.host)["clue"]["answer"], "81")
+        self.assertIsNone(self.state(self.bob)["clue"]["answer"])
+        self.send(self.alice, "buzz")
+        self.assertEqual(self.state(self.host)["answerMs"], 25000)
+        clock.return_value = 16000
+        self.send(self.host, "judge_answer", correct=True)
+        self.send(self.host, "next_clue")
+        self.send(self.host, "start_final")
+        self.assertNotIn("Symbol for gold?", str(self.state(self.alice)))
+        self.send(self.alice, "submit_wager", wager=1000)
+        self.assertEqual(self.state(self.alice)["final"]["question"], "Symbol for gold?")
+        self.send(self.alice, "submit_final_answer", answer="Gold")
+        self.assertEqual(self.state(self.host)["final"]["answer"], "Au")
+        self.assertIsNone(self.state(self.alice)["final"]["answer"])
+        self.send(self.host, "judge_final", playerId=self.alice_id, correct=False)
+        self.send(self.host, "finish_game")
+        self.assertEqual(self.state(self.host)["customBoard"], settings["customBoard"])
+        self.send(self.host, "update_settings", **dict(settings, useCustom=False))
+        self.send(self.host, "start_game")
+        self.assertEqual(len(self.state(self.bob)["board"]), 5)
+
+    def test_settings_survive_restart_and_stay_in_one_room(self):
+        settings = self.custom_settings()
+        settings["customBoard"]["final"] = None
+        self.send(self.host, "update_settings", **settings)
+        self.host.disconnect()
+        self.alice.disconnect()
+        self.bob.disconnect()
+        self.start_server()
+        other = self.client()
+        self.send(other, "create", name="Another host")
+        self.assertEqual(self.state(other)["answerLimitMs"], 10000)
+        host, player = self.client(), self.client()
+        self.send(host, "resume", token=self.host_token)
+        self.send(player, "resume", token=self.alice_token)
+        self.assertEqual(self.state(host)["customBoard"], settings["customBoard"])
+        self.send(host, "start_game")
+        self.send(host, "start_final")
+        final = self.state(host)["final"]
+        self.assertIn({k: final[k] for k in ("category", "question", "answer")}, BANK["finalClues"])
 
     def test_random_draw_is_per_game_and_shared_by_all_players(self):
         self.assertEqual(self.state(self.host)["board"], [])

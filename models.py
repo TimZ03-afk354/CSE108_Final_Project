@@ -12,6 +12,15 @@ class User(db.Model):
     password_hash = db.Column(db.String(256), nullable=False)
 
 
+class SavedBoard(db.Model):
+    __table_args__ = (db.UniqueConstraint("user_id", "name_key"),)
+    id = db.Column(db.String(32), primary_key=True, default=lambda: uuid4().hex)
+    user_id = db.Column(db.ForeignKey("user.id"), nullable=False)
+    name = db.Column(db.String(60), nullable=False)
+    name_key = db.Column(db.String(180), nullable=False)
+    board = db.Column(db.JSON, nullable=False)
+
+
 class LoginSession(db.Model):
     token_hash = db.Column(db.String(64), primary_key=True)
     user_id = db.Column(db.ForeignKey("user.id"), nullable=False)
@@ -22,6 +31,26 @@ class LoginSession(db.Model):
 class AccountSeat(db.Model):
     member_id = db.Column(db.ForeignKey("member.id"), primary_key=True)
     user_id = db.Column(db.ForeignKey("user.id"), nullable=False)
+    progress = db.relationship("PlayerProgress", uselist=False, cascade="all, delete-orphan")
+
+
+class PlayerProgress(db.Model):
+    member_id = db.Column(db.ForeignKey("account_seat.member_id"), primary_key=True)
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    correct = db.Column(db.Integer, nullable=False, default=0)
+
+
+class PlayerResult(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.ForeignKey("user.id"), nullable=False, index=True)
+    finished_at = db.Column(db.BigInteger, nullable=False)
+    custom = db.Column(db.Boolean, nullable=False)
+    score = db.Column(db.Integer, nullable=False)
+    place = db.Column(db.Integer, nullable=False)
+    tied = db.Column(db.Boolean, nullable=False)
+    player_count = db.Column(db.Integer, nullable=False)
+    attempts = db.Column(db.Integer, nullable=False)
+    correct = db.Column(db.Integer, nullable=False)
 
 
 class Room(db.Model):
@@ -33,6 +62,7 @@ class Room(db.Model):
     attempted = db.Column(db.JSON, nullable=False, default=list)
     buzzed_id = db.Column(db.String(32))
     submitted_answer = db.Column(db.String(300))
+    settings = db.relationship("RoomSettings", uselist=False, cascade="all, delete-orphan")
     answer_timer = db.relationship("AnswerTimer", uselist=False, cascade="all, delete-orphan")
     board = db.relationship("GameBoard", uselist=False, cascade="all, delete-orphan")
     last_result = db.relationship("GameResult", uselist=False, cascade="all, delete-orphan")
@@ -50,6 +80,13 @@ class Room(db.Model):
     @property
     def finalists(self):
         return [p for p in self.players if p.score > 0 or p.wager is not None]
+
+
+class RoomSettings(db.Model):
+    room_code = db.Column(db.ForeignKey("room.code"), primary_key=True)
+    answer_seconds = db.Column(db.Integer, nullable=False)
+    use_custom = db.Column(db.Boolean, nullable=False)
+    custom_board = db.Column(db.JSON)
 
 
 class AnswerTimer(db.Model):
