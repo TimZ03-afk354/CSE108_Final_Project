@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="style.css">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232b3066'/%3E%3Cpath d='M35 9 17 36h14l-2 19 19-28H34z' fill='%23e3f78c'/%3E%3C/svg%3E">
     <script src="static/socket.io.min.js" defer></script>
+    <script src="static/my-boards.js" defer></script>
+    <script src="static/room-settings.js" defer></script>
     <script src="script.js" defer></script>
 </head>
 <body>
@@ -22,7 +24,13 @@
                 <div id="accountControls">
                     <button id="login" class="secondary">Log in</button>
                     <button id="signup">Sign up</button>
-                    <strong id="accountName" hidden></strong>
+                    <button id="profile" class="secondary" aria-haspopup="dialog" hidden>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <circle cx="12" cy="7" r="4"/>
+                            <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/>
+                        </svg>
+                        <span id="accountName"></span><span class="sr-only">Profile</span>
+                    </button>
                     <button id="logout" class="secondary" hidden>Log out</button>
                 </div>
                 <button id="leave" class="secondary" hidden>Return Home</button>
@@ -67,7 +75,19 @@
             <p class="join-note" id="accountHint">Play as a guest or sign up to reserve your name and reconnect from another device.</p>
         </section>
         <section id="lobby" hidden>
-            <div class="page-heading"><p class="eyebrow">01 / GET READY</p><h2 id="lobbyTitle"></h2><p id="lobbyRole"></p></div>
+            <div class="page-heading">
+                <p class="eyebrow">01 / GET READY</p>
+                <div class="lobby-heading">
+                    <h2 id="lobbyTitle"></h2>
+                    <button id="roomSettings" class="secondary" aria-label="Room settings" title="Room settings" aria-haspopup="dialog" hidden>
+                        <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                            <path d="m10 2-.6 2.5-1.7.8-2.3-1.2-2.1 2.2 1.2 2.3-.7 1.7L1.5 11v2.4l2.4.7.7 1.7-1.2 2.1 2.2 2.2 2.2-1.2 1.7.7.6 2.4h3.8l.6-2.4 1.7-.7 2.2 1.2 2.2-2.2-1.2-2.1.7-1.7 2.4-.7V11l-2.3-.7-.7-1.7 1.2-2.3-2.1-2.2-2.3 1.2-1.7-.8L14 2Z"/>
+                            <circle cx="12" cy="12" r="3.5"/>
+                        </svg>
+                    </button>
+                </div>
+                <p id="lobbyRole"></p>
+            </div>
             <section id="results" class="results-card panel" hidden aria-label="Last game results">
                 <div>
                     <p class="eyebrow">LAST GAME</p>
@@ -87,6 +107,7 @@
                         <span class="copy-status" role="status"></span>
                     </div>
                     <button id="startGame">Start Game</button>
+                    <p id="roomSummary"></p>
                     <p id="lobbyHint"></p>
                 </article>
                 <article class="panel roster-card">
@@ -176,6 +197,105 @@
             </div>
         </section>
     </main>
+    <dialog id="settingsDialog" class="panel" aria-labelledby="settingsTitle">
+        <div class="account-heading">
+            <h2 id="settingsTitle">Room settings</h2>
+            <button class="secondary" id="closeSettings" aria-label="Cancel room settings">×</button>
+        </div>
+        <form id="settingsForm">
+            <label class="timer-setting">
+                <span>Answer timer<small>Seconds after a player buzzes in (1–120)</small></span>
+                <input id="answerSeconds" type="number" inputmode="numeric" min="1" max="120" required>
+            </label>
+            <fieldset class="board-choice">
+                <legend>Question board</legend>
+                <label><input type="radio" name="boardType" value="random" checked>Random</label>
+                <label><input type="radio" name="boardType" value="custom">Custom</label>
+                <button type="button" id="loadBoard" class="secondary" aria-haspopup="dialog" hidden>My Boards</button>
+            </fieldset>
+            <section id="boardBuilder" hidden>
+                <div class="builder-heading"><h3>Question builder</h3><span id="clueCount"></span></div>
+                <p>Choose a point value to add or edit a clue. Each column is one category. Empty slots are skipped.</p>
+                <div class="csv-tools">
+                    <button type="button" id="importCsv" class="secondary">
+                        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 16V3m-5 5 5-5 5 5M3 15v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-5"/>
+                        </svg>
+                        Import CSV
+                    </button>
+                    <input id="csvFile" type="file" accept=".csv,text/csv" hidden>
+                    <a href="static/quiz-template.csv" download>Download template</a>
+                </div>
+                <p id="csvHint">Put categories across the top and each answer directly below its question. Use column C for the optional Final rows, or leave them blank for a random final.</p>
+                <p id="csvError" role="alert"></p>
+                <div id="clueGrid"></div>
+                <button id="editFinal" class="secondary" type="button"></button>
+                <button id="saveBoard" class="secondary" type="button" aria-haspopup="dialog" hidden>Save board to account</button>
+                <p id="boardStatus" role="status"></p>
+            </section>
+            <p id="settingsError" role="alert"></p>
+            <button>Save settings</button>
+        </form>
+    </dialog>
+    <dialog id="boardsDialog" class="panel" aria-labelledby="boardsTitle">
+        <div class="account-heading">
+            <h2 id="boardsTitle">My Boards</h2>
+            <button id="closeBoards" class="secondary" aria-label="Close My Boards">×</button>
+        </div>
+        <p id="boardsHint" role="status"></p>
+        <ul id="savedBoards"></ul>
+        <p id="boardsError" role="alert"></p>
+    </dialog>
+    <dialog id="boardAction" class="panel" aria-labelledby="boardActionTitle">
+        <div class="account-heading"><h2 id="boardActionTitle"></h2></div>
+        <form id="boardActionForm">
+            <label id="boardNameLabel">Board name
+                <input id="boardName" maxlength="60" required autocomplete="off" autofocus>
+            </label>
+            <p id="boardActionHint"></p>
+            <p id="boardActionError" role="alert"></p>
+            <div class="clue-actions">
+                <button id="cancelBoardAction" type="button" class="secondary">Cancel</button>
+                <button id="confirmBoardAction">Save board</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="csvDialog" class="panel" aria-labelledby="csvTitle">
+        <div class="account-heading">
+            <h2 id="csvTitle">Preview questions</h2>
+            <button class="secondary" id="closeCsv" aria-label="Close preview">×</button>
+        </div>
+        <p id="csvSummary"></p>
+        <ol id="csvPreview" tabindex="0" aria-label="Imported questions and answers"></ol>
+        <p id="csvNotice">This replaces the draft board, including the final question. Save settings to apply it to the room.</p>
+        <div class="clue-actions">
+            <button type="button" class="secondary" id="cancelCsv">Cancel</button>
+            <button type="button" id="applyCsv">Use this board</button>
+        </div>
+    </dialog>
+    <dialog id="clueDialog" class="panel" aria-labelledby="editorTitle">
+        <div class="account-heading">
+            <h2 id="editorTitle">Edit question</h2>
+            <button class="secondary" id="closeClue" aria-label="Cancel question">×</button>
+        </div>
+        <form id="clueForm">
+            <label>Category
+                <input id="clueCategory" required maxlength="50" autocomplete="off" aria-describedby="categoryHint">
+            </label>
+            <p id="categoryHint">Renaming this category changes the whole column.</p>
+            <label>Question
+                <textarea id="clueQuestion" rows="3" required maxlength="400"></textarea>
+            </label>
+            <label>Correct answer
+                <input id="clueAnswer" required maxlength="200" autocomplete="off">
+            </label>
+            <p id="clueError" role="alert"></p>
+            <div class="clue-actions">
+                <button type="button" class="secondary" id="removeClue">Remove</button>
+                <button>Save question</button>
+            </div>
+        </form>
+    </dialog>
     <dialog id="accountDialog" class="panel" aria-labelledby="accountTitle">
         <div class="account-heading">
             <h2 id="accountTitle">Log in</h2>
@@ -193,6 +313,61 @@
             <button id="accountSubmit">Log in</button>
         </form>
         <button type="button" id="switchAccount" class="secondary">Create an account</button>
+    </dialog>
+    <dialog id="profileDialog" class="panel" aria-labelledby="profileTitle">
+        <div class="account-heading">
+            <h2 id="profileTitle">My profile</h2>
+            <button id="closeProfile" class="secondary" type="button" aria-label="Close profile">×</button>
+        </div>
+        <div class="profile-user">
+            <strong id="profileName"></strong>
+            <button id="manageBoards" class="secondary" type="button" aria-haspopup="dialog">My Boards</button>
+        </div>
+        <div id="profileSections" role="group" aria-label="Profile sections">
+            <button aria-controls="profileStats" aria-pressed="true">Stats</button>
+            <button aria-controls="profileHistory" aria-pressed="false">History</button>
+            <button aria-controls="profilePassword" aria-pressed="false">Password</button>
+        </div>
+        <p id="profileStatus" role="status"></p>
+        <section id="profileStats">
+            <h3>Random game stats</h3>
+            <dl id="statGrid">
+                <div><dt>Games played</dt><dd id="statGames"></dd></div>
+                <div><dt>Wins</dt><dd id="statWins"></dd></div>
+                <div><dt>Win rate</dt><dd id="statWinRate"></dd></div>
+                <div><dt>High score</dt><dd id="statBest"></dd></div>
+                <div><dt>Average score</dt><dd id="statAverage"></dd></div>
+                <div><dt>Accuracy</dt><dd id="statAccuracy"></dd></div>
+            </dl>
+            <p id="accuracyDetail"></p>
+            <p class="profile-note">Only Random games count. Tied first places don’t count as wins. Accuracy uses regular answers judged by the host.</p>
+        </section>
+        <section id="profileHistory" hidden>
+            <h3>Match history</h3>
+            <p class="profile-note">Custom games appear here but don’t affect your stats.</p>
+            <p id="emptyHistory" hidden>Finish a game as a signed-in player to see it here.</p>
+            <ol id="matchList"></ol>
+            <button id="olderMatches" class="secondary" hidden>Show older matches</button>
+        </section>
+        <section id="profilePassword" hidden>
+            <form id="passwordForm" method="post">
+                <input name="username" autocomplete="username" readonly hidden>
+                <h3>Change password</h3>
+                <label>Current password
+                    <input type="password" name="currentPassword" autocomplete="current-password" required maxlength="128">
+                </label>
+                <label>New password
+                    <input type="password" name="newPassword" autocomplete="new-password" required minlength="8" maxlength="128" aria-describedby="passwordHint">
+                </label>
+                <label>Confirm new password
+                    <input type="password" name="confirmPassword" autocomplete="new-password" required minlength="8" maxlength="128">
+                </label>
+                <p id="passwordHint">Use 8–128 characters. Other account sessions will be signed out.</p>
+                <p id="passwordError" role="alert"></p>
+                <button>Update password</button>
+            </form>
+            <p id="passwordSuccess" role="status" hidden>Password updated. You’re still signed in here.</p>
+        </section>
     </dialog>
     <dialog id="confirmation" class="panel" aria-labelledby="confirmTitle" aria-describedby="confirmDetail">
         <h2 id="confirmTitle"></h2>
