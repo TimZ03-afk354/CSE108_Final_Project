@@ -63,17 +63,16 @@ def authenticate(signup):
     username = username.strip() if isinstance(username, str) else ""
     if not 3 <= len(username) <= 30 or not all(c.isalnum() or c in "_-." for c in username):
         return {"error": "Use 3–30 letters, numbers, periods, underscores or hyphens."}, 400
-    if not valid_password(password):
-        return {"error": PASSWORD_ERROR}, 400
-
     key = username.casefold()
     if signup:
+        if not valid_password(password):
+            return {"error": PASSWORD_ERROR}, 400
         user = User(username=username, username_key=key,
                     password_hash=generate_password_hash(password, method="scrypt"))
         db.session.add(user)
     else:
         user = db.session.scalar(db.select(User).filter_by(username_key=key).with_for_update())
-        if not user or not check_password_hash(user.password_hash, password):
+        if not user or not valid_password(password) or not check_password_hash(user.password_hash, password):
             return {"error": "Incorrect username or password."}, 401
 
     try:
