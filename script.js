@@ -58,6 +58,28 @@ const accountDialog = $("accountDialog");
 const accountForm = $("accountForm");
 let signingUp = false;
 
+function showInlineErrors(form, errorId) {
+    form.addEventListener("invalid", event => {
+        event.preventDefault();
+        const field = event.target;
+        if (field !== form.querySelector("input:invalid")) return;
+        const label = field.labels[0].textContent.trim();
+        let error = field.validationMessage;
+        if (field.validity.valueMissing) {
+            error = field.name === "confirmPassword" ? "Confirm your new password." : `Enter your ${label.toLowerCase()}.`;
+        } else if (field.validity.tooShort) {
+            error = field.name === "confirmPassword"
+                ? "The new passwords don’t match."
+                : `${label} must be at least ${field.minLength} characters long.`;
+        }
+        setText(errorId, error);
+        field.focus();
+    }, true);
+    form.addEventListener("input", () => setText(errorId, ""));
+}
+
+showInlineErrors(accountForm, "accountError");
+
 function setAccount(account) {
     if (account) sessionStorage.setItem(loginKey, account.token);
     else sessionStorage.removeItem(loginKey);
@@ -71,7 +93,7 @@ function setAccount(account) {
         : "Play as a guest or sign up to reserve your name and reconnect from another device.");
     for (const id of ["createForm", "joinForm"]) {
         const input = $(id).elements.namedItem("name");
-        input.readOnly = !!account;
+        input.disabled = !!account;
         input.defaultValue = input.value = account?.username || "";
     }
 }
@@ -100,6 +122,7 @@ function openAccount(signup) {
     setText("switchAccount", signup ? "Already registered? Log in" : "Create an account");
     setText("accountError", "");
     show("signupHint", signup);
+    accountForm.elements.password.minLength = signup ? 8 : 0;
     accountForm.elements.password.autocomplete = signup ? "new-password" : "current-password";
     accountForm.elements.password.value = "";
     if (!accountDialog.open) accountDialog.showModal();
@@ -132,6 +155,7 @@ $("logout").onclick = () => run(async () => {
 
 const profileDialog = $("profileDialog");
 const passwordForm = $("passwordForm");
+showInlineErrors(passwordForm, "passwordError");
 const profileSections = $("profileSections").querySelectorAll("button");
 const matchDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 let profileRequest = 0;

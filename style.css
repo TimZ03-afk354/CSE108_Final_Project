@@ -51,7 +51,7 @@ h3 { font-size: 1.35rem; letter-spacing: -.035em; }
 #profile { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
 #profile svg { flex-shrink: 0; }
 #accountName { overflow-wrap: anywhere; }
-input[readonly] { color: var(--primary); background: #f2f1ed; }
+input[name="name"]:disabled { color: var(--primary); background: #f2f1ed; cursor: not-allowed; opacity: 1; }
 #connection { font-size: .76rem; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 #connection::before { content: ""; flex: 0 0 7px; height: 7px; border-radius: 50%; background: #9b8c50; }
 #connection.online::before { background: var(--good); }

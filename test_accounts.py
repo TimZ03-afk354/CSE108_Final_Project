@@ -186,8 +186,10 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(response.status_code, 400)
         lower = dict(self.credentials, username=" quizfan ")
         self.assertEqual(self.http.post("/api/signup", json=lower).status_code, 409)
-        bad = dict(lower, password="incorrect")
-        self.assertEqual(self.http.post("/api/login", json=bad).status_code, 401)
+        for password in ("short", "incorrect"):
+            response = self.http.post("/api/login", json=dict(lower, password=password))
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(response.get_json(), {"error": "Incorrect username or password."})
         result = self.http.post("/api/login", json=lower).get_json()
         self.assertEqual(result["username"], "QuizFan")
         self.assertNotEqual(result["token"], self.login["token"])
