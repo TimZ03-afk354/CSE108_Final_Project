@@ -50,6 +50,12 @@ const playerName = (s, id) => s.players.find(p => p.id === id)?.name || "Unknown
 let current = null;
 let pending = false;
 let lastClueId = null;
+const answerShown = { clue: false, final: false };
+function applyAnswerToggle(button, text, shown) {
+    $(text).hidden = !shown;
+    $(button).setAttribute("aria-expanded", String(shown));
+    $(button).querySelector(".label").textContent = shown ? "Hide answer" : "Show answer";
+}
 let lastRoomCode = null;
 const dialog = $("confirmation");
 $("cancelAction").onclick = () => dialog.close();
@@ -457,6 +463,7 @@ function render(s) {
         ["answerForm", "wagerForm", "finalAnswerForm"].forEach(id => $(id).reset());
         lastRoomCode = s.code;
         lastClueId = null;
+        answerShown.clue = answerShown.final = false;
         message();
     }
     const role = s.host ? `Host: ${s.hostName}` : `Player: ${playerName(s, s.me)}`;
@@ -511,7 +518,7 @@ function renderGame(s) {
     show("startFinal", s.host && s.phase === "board");
     show("questionPanel", !!s.clue);
     if (!s.clue) return;
-    if (lastClueId !== s.clue.id) { $("answerForm").reset(); lastClueId = s.clue.id; }
+    if (lastClueId !== s.clue.id) { $("answerForm").reset(); lastClueId = s.clue.id; answerShown.clue = false; }
     setText("questionTitle", s.steal ? `${s.clue.category} — STEAL: ${s.clue.points * 2} points (double)` : `${s.clue.category} — ${s.clue.points} points`); setText("question", s.clue.question);
     const answering = s.phase === "answering", buzzing = s.phase === "buzzing", revealed = s.phase === "reveal";
     const timeout = s.timedOut ? `Time’s up for ${playerName(s, s.timedOut)}. ` : "";
@@ -523,6 +530,7 @@ function renderGame(s) {
     show("answerForm", !s.host && answering && s.buzzed === s.me && !s.answerSubmitted);
     show("hostControls", s.host && !revealed);
     setText("hostAnswer", `Correct answer: ${s.clue.answer || ""}`);
+    applyAnswerToggle("toggleAnswer", "hostAnswer", answerShown.clue);
     setText("submittedAnswer", answering ? `Player answer: ${s.submittedAnswer ?? "Waiting for typed or spoken answer"}` : "");
     $("correctButton").disabled = !answering; $("wrongButton").disabled = !answering;
     show("revealAnswer", revealed); setText("revealAnswer", revealed ? `Correct answer: ${s.clue.answer}` : "");
@@ -543,9 +551,11 @@ function renderFinal(s) {
     show("closeFinalStage", s.host && (wagering || answering));
     setText("closeFinalStage", wagering ? "Close Wagers (missing = 0)" : "Close Answers (missing = incorrect)");
     show("finalHost", s.host && judging);
+    if (!judging) answerShown.final = false;
     $("finalJudgments").replaceChildren();
     if (s.host && judging) {
         setText("finalCorrect", `Correct answer: ${f.answer}`);
+        applyAnswerToggle("toggleFinalAnswer", "finalCorrect", answerShown.final);
         f.entries.forEach(e => {
             const section = document.createElement("section"), p = document.createElement("p");
             p.textContent = `${playerName(s, e.playerId)} | Wager: ${e.wager} | Answer: ${e.answer}${e.correct === null ? "" : e.correct ? " | Correct" : " | Incorrect"}`;
@@ -575,6 +585,8 @@ bindForm("wagerForm", data => transport.send("submit_wager", { wager: Number(dat
 bindForm("finalAnswerForm", data => transport.send("submit_final_answer", { answer: data.answer }));
 $("startGame").onclick = () => send("start_game");
 $("buzzButton").onclick = () => send("buzz");
+$("toggleAnswer").onclick = () => { answerShown.clue = !answerShown.clue; applyAnswerToggle("toggleAnswer", "hostAnswer", answerShown.clue); };
+$("toggleFinalAnswer").onclick = () => { answerShown.final = !answerShown.final; applyAnswerToggle("toggleFinalAnswer", "finalCorrect", answerShown.final); };
 $("spokenAnswer").onclick = () => send("spoken_answer", { playerId: current.buzzed });
 $("correctButton").onclick = () => send("judge_answer", { playerId: current.buzzed, correct: true });
 $("wrongButton").onclick = () => send("judge_answer", { playerId: current.buzzed, correct: false });
