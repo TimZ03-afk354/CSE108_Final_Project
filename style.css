@@ -302,3 +302,9 @@ footer span:first-child { letter-spacing: .1em; font-weight: 800; }
     footer { padding: 15px 16px; }
 }
 @media(prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+.answer-peek { margin: 8px 0; }
+.answer-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
+.answer-toggle svg { width: 20px; height: 20px; flex-shrink: 0; }
+.answer-toggle[aria-expanded="false"] .eye-slash { display: none; }
+.answer-peek p { margin-top: 8px; }

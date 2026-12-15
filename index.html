@@ -150,7 +150,7 @@
                             <button>Submit Answer</button>
                         </form>
                         <div id="hostControls" hidden>
-                            <p id="hostAnswer"></p>
+                            <div class="answer-peek"><button type="button" class="secondary answer-toggle" id="toggleAnswer" aria-expanded="false" aria-controls="hostAnswer"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3l18 18"/></svg><span class="label">Show answer</span></button><p id="hostAnswer" hidden></p></div>
                             <p id="submittedAnswer"></p>
                             <button id="spokenAnswer" class="secondary" hidden>Stop timer for spoken answer</button>
                             <div class="button-row"><button id="correctButton">Correct</button><button id="wrongButton">Incorrect</button><button id="skipButton" class="secondary">End Question</button></div>
@@ -189,7 +189,7 @@
                     </form>
                     <button id="closeFinalStage" class="secondary" hidden>Close Submissions</button>
                     <div id="finalHost" hidden>
-                        <p id="finalCorrect"></p><div id="finalJudgments"></div><button id="finishGame" hidden>Show Results</button>
+                        <div class="answer-peek"><button type="button" class="secondary answer-toggle" id="toggleFinalAnswer" aria-expanded="false" aria-controls="finalCorrect"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3l18 18"/></svg><span class="label">Show answer</span></button><p id="finalCorrect" hidden></p></div><div id="finalJudgments"></div><button id="finishGame" hidden>Show Results</button>
                     </div>
                     <p id="finalOwnSubmission"></p>
                 </article>
